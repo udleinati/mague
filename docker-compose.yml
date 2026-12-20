@@ -106,6 +106,8 @@ services:
       SMTP_PORT: 1025
       SMTP_FROM: "MAGUE <noreply@mague.local>"
       PANEL_BASE_URL: http://localhost:3400
+      # API keys para IA (ADR 0042): ligadas em dev, desligadas por omissão no resto.
+      API_KEYS_ENABLED: "true"
       # S3 / RustFS - armazenamento de PDFs de recibos (ver libs/storage/s3.ts).
       S3_ENDPOINT: http://rustfs:9000
       S3_REGION: us-east-1
@@ -136,6 +138,7 @@ services:
       - .env
     environment:
       PANEL_API_URL: http://api:3000
+      API_KEYS_ENABLED: "true"
     volumes:
       - .:/app
       - deno_cache:/deno-dir

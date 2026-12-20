@@ -12,8 +12,10 @@ Auth Bearer JWT (envelope HS256 + Valkey session, ver
 `x-role`/`x-session-id`/`x-user-*`. Recurso admin (`modules/admin/<resource>/`):
 `list/retrieve/create/update/delete/router.ts`, schema Drizzle em `libs/postgres/schemas/`,
 serializer em `libs/serializer/`. Handlers retornam `Result<T, AppError>` via `httpResolver` +
-`neverthrow`. Router em `modules/router.ts`: `/v1/auth/*` (público), `/v1/super/*`
-(requireSuperRole), `/v1/admin/condominiums/:cid/*` (requireAdminRole), `/v1/portal/*`.
+`neverthrow`. Pedidos com API key passam primeiro por `apiKeyGate()` (só rotas da lista, resposta
+filtrada; ver [ADR 0042](../../../docs/adr/0042-ai-api-keys.md)). Router em `modules/router.ts`:
+`/v1/auth/*` (público), `/v1/super/*` (requireSuperRole), `/v1/admin/condominiums/:cid/*`
+(requireAdminRole), `/v1/portal/*`.
 
 ## Helpers partilhados
 

@@ -11,6 +11,8 @@ export interface ActorSnapshot {
   ip?: string | null;
   user_agent?: string | null;
   request_id?: string | null;
+  /** Escrita feita por uma API key deste user (ADR 0042). */
+  api_key_id?: string;
 }
 
 /**

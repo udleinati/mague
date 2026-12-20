@@ -182,6 +182,9 @@ export async function render(
     uploadMaxMb: env.upload.maxFileSizeMb,
     // `accept` dos dropzones - mesma allowlist que o servidor valida (mime.ts).
     uploadAccept: UPLOAD_ACCEPT_ATTR,
+    // Link "Keys para IA" no menu da conta: só a quem administra o condomínio (ADR 0042).
+    showApiKeys: env.apiKeysEnabled &&
+      (user?.managedCondominiumIds.includes(currentCondominiumId()) ?? false),
     inspectionAlertCount,
     // Menu admin + palette gerados de nav.ts (null no portal / sem cid).
     adminNav,

@@ -2,7 +2,8 @@
 // exercitamo-la via o error path do `query()` com um erro postgres-js falso -
 // sem DB real.
 
-import { assertEquals } from "@std/assert";
+import { assert, assertEquals } from "@std/assert";
+import { DrizzleQueryError } from "drizzle-orm";
 import { AppError } from "$api/libs/error/app_error.ts";
 import { Postgres } from "./postgres.ts";
 
@@ -120,7 +121,47 @@ Deno.test("toAppError - erro sem `.code` SQLSTATE → 500 DB_ERROR", async () =>
   const err = await captureAppError(new Error("network timeout"));
   assertEquals(err.statusCode, 500);
   assertEquals(err.code, "DB_ERROR");
-  assertEquals(err.message, "network timeout");
+});
+
+// Um erro de query trazia o SQL e os parâmetros até ao cliente e ao log.
+Deno.test("toAppError - SQL, params e valores nunca saem no erro", async () => {
+  const secret = "VALOR_SECRETO";
+  const pgError = Object.assign(
+    new Error(`invalid input syntax for type date: "${secret}"`),
+    { code: "22007", where: `unnamed portal parameter $1 = '${secret}'` },
+  );
+  const drizzleError = new DrizzleQueryError("select * from t where d = $1", [secret], pgError);
+  for (const thrown of [drizzleError, pgError, new Error(secret), secret]) {
+    const err = await captureAppError(thrown);
+    const everything = `${err.message} ${JSON.stringify(err.detail)} ${err.stack} ${
+      Deno.inspect(err)
+    }`;
+    assert(!everything.includes(secret), everything);
+    assert(!everything.includes("select * from t"), everything);
+  }
+});
+
+Deno.test("toAppError - lê o SQLSTATE dentro do erro do Drizzle", async () => {
+  const pgError = Object.assign(new Error("duplicate key"), {
+    code: "23505",
+    constraint_name: "user_email_unique",
+  });
+  const err = await captureAppError(new DrizzleQueryError("insert", [], pgError));
+  assertEquals(err.statusCode, 409);
+  assertEquals(err.code, "UNIQUE_VIOLATION");
+  assertEquals(err.detail?.constraint, "user_email_unique");
+});
+
+Deno.test("toAppError - RAISE identifica a função no log, sem a mensagem", async () => {
+  const err = await captureAppError(
+    Object.assign(new Error("amount (12345) excede 100"), {
+      code: "P0001",
+      where: "PL/pgSQL function finance.fn_x(text,integer) line 9 at RAISE",
+    }),
+  );
+  assertEquals(err.detail?.function, "finance.fn_x");
+  assert(!err.message.includes("12345"));
+  assert(!err.stack?.includes("12345"));
 });
 
 Deno.test("toAppError - AppError passa através sem reclassificar", async () => {

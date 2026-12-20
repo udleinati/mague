@@ -24,6 +24,7 @@ import { registerTicketsRoutes } from "./admin/tickets.ts";
 import { registerDocumentsRoutes } from "./admin/documents.ts";
 import { registerPathologiesRoutes } from "./admin/pathologies.ts";
 import { registerReportsRoutes } from "./admin/reports.ts";
+import { registerApiKeysRoutes } from "./admin/api_keys.ts";
 
 export function registerAdminRoutes(panelRouter: Hono): void {
   registerDashboardRoutes(panelRouter);
@@ -48,4 +49,5 @@ export function registerAdminRoutes(panelRouter: Hono): void {
   registerDocumentsRoutes(panelRouter);
   registerPathologiesRoutes(panelRouter);
   registerReportsRoutes(panelRouter);
+  registerApiKeysRoutes(panelRouter);
 }

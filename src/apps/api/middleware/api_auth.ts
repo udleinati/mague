@@ -16,6 +16,8 @@ export interface ApiVariables {
   managedCondominiumIds: string[];
   /** Membership memoizada per-request por `apiAuth` (evita reloads). Null antes de apiAuth correr. */
   membership: UserMembership | null;
+  /** Só em pedidos com API key, já autenticados por `apiKeyGate` (ADR 0042). */
+  apiKeyId?: string;
 }
 
 export type ApiEnv = {
@@ -28,6 +30,8 @@ export type ApiEnv = {
  */
 export function apiAuth(): MiddlewareHandler<ApiEnv> {
   return async (c, next) => {
+    if (c.get("apiKeyId")) return await next();
+
     const auth = c.req.header("authorization") ?? null;
     const sessionId = await extractSidFromBearer(auth);
     if (!sessionId) throw new HttpError(401, "Authorization Bearer em falta ou inválido");
@@ -51,27 +55,27 @@ export function apiAuth(): MiddlewareHandler<ApiEnv> {
       throw new HttpError(403, "Sem acesso a este condomínio");
     }
 
-    const userIp = c.req.header("x-forwarded-for")?.split(",")[0].trim() ?? null;
-    const userAgent = c.req.header("user-agent") ?? null;
-
-    // Sempre server-side: ignora `x-request-id` (não confiamos em input externo).
-    const requestId = crypto.randomUUID();
-
-    const actor: RealActorSnapshot = {
-      user_id: user.id,
-      email: user.email ?? null,
-      ip: userIp,
-      user_agent: userAgent,
-      request_id: requestId,
-    };
-
     c.set("role", user.role === "super" ? "super" : null);
     c.set("condominiumId", cid);
     c.set("managedCondominiumIds", managed);
-    c.set("actor", actor);
+    c.set("actor", requestActor(c, user));
     c.set("membership", membership);
 
     await next();
+  };
+}
+
+export function requestActor(
+  c: Context,
+  user: { id: string; email: string | null },
+): RealActorSnapshot {
+  return {
+    user_id: user.id,
+    email: user.email ?? null,
+    ip: c.req.header("x-forwarded-for")?.split(",")[0].trim() ?? null,
+    user_agent: c.req.header("user-agent") ?? null,
+    // Sempre server-side: ignora `x-request-id` (não confiamos em input externo).
+    request_id: crypto.randomUUID(),
   };
 }
 

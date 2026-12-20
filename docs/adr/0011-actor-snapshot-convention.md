@@ -22,6 +22,7 @@ interface ActorSnapshot {
   ip?: string | null;
   user_agent?: string | null;
   request_id?: string | null;
+  api_key_id?: string; // só quando o pedido veio de uma API key (ADR 0042)
 }
 
 interface RealActorSnapshot extends ActorSnapshot {

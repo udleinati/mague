@@ -17,6 +17,7 @@
     "hono/cookie": "jsr:@hono/hono@4.12.12/cookie",
     "hono/cors": "jsr:@hono/hono@4.12.12/cors",
     "hono/deno": "jsr:@hono/hono@4.12.12/deno",
+    "hono/route": "jsr:@hono/hono@4.12.12/route",
     "@hono/hono/cookie": "jsr:@hono/hono@4.12.12/cookie",
     "@hono/zod-openapi": "npm:@hono/zod-openapi@1.1.0",
     "@hono/swagger-ui": "npm:@hono/swagger-ui@0.5.2",

@@ -249,6 +249,11 @@
                 <li>
                   <button type="button" class="w-full text-left" onclick="document.getElementById('modal_change_password').showModal()">Alterar senha</button>
                 </li>
+                {{ if showApiKeys }}
+                  <li>
+                    <a href="/admin/c/{{ currentCondominiumId }}/api-keys" class="w-full text-left">Keys para IA</a>
+                  </li>
+                {{ /if }}
                 <li>
                   {{# Link simples em vez de <form> - imune ao blur handler
                       global a esconder o button antes do submit default. CSRF

@@ -179,6 +179,7 @@ export async function createInspection(
       notes?: string | null;
       supplierId?: string | null;
     };
+    isActive: boolean;
   },
 ): Promise<InspectionSelect> {
   const insert: InspectionInsert = {
@@ -190,6 +191,7 @@ export async function createInspection(
     notifyDaysBefore: args.data.notifyDaysBefore ?? 30,
     notes: args.data.notes ?? null,
     supplierId: args.data.supplierId ?? null,
+    isActive: args.isActive,
     createdBy: args.actor,
   };
   const inserted = await postgres.query((db) =>
