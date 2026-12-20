@@ -9,7 +9,12 @@ import { sql } from "drizzle-orm";
 import type { Postgres } from "$api/libs/postgres/postgres.ts";
 import { requireCondominiumId } from "$api/libs/shared/require_condominium.ts";
 import { buildBudgetExecutions, sum, withOffBudget } from "./_budget_execution.ts";
-import { loadBudgetLines, loadBudgets, loadPayables } from "./_execution_query.ts";
+import {
+  loadBudgetLines,
+  loadBudgets,
+  loadPayables,
+  loadPreviousYearExpenses,
+} from "./_execution_query.ts";
 import { buildCashMovements, loadCashYears } from "./cash_movements.ts";
 
 export const budgetExecutionReport = async (ctx: Context, postgres: Postgres) => {
@@ -34,11 +39,12 @@ export const budgetExecutionReport = async (ctx: Context, postgres: Postgres) =>
 
   const yearBudgets = approved.filter((b) => Number(b.year) === year);
 
-  const [lines, payables, cash, unlinkedFcr] = await Promise.all([
+  const [lines, payables, cash, unlinkedFcr, previousYearExpenses] = await Promise.all([
     loadBudgetLines(postgres, budgets.map((b) => b.id)),
     loadPayables(postgres, condominiumId, yearBudgets.map((b) => b.id), [String(year)]),
     buildCashMovements(postgres, condominiumId, year),
     loadUnlinkedFcr(postgres, condominiumId, year),
+    loadPreviousYearExpenses(postgres, condominiumId, year, yearBudgets.map((b) => b.id)),
   ]);
   const { byBudget, offBudget: outside } = buildBudgetExecutions(budgets, lines, payables);
   // Com orçamento principal, o que ficou fora dele lê-se na mesma tabela.
@@ -61,6 +67,7 @@ export const budgetExecutionReport = async (ctx: Context, postgres: Postgres) =>
       },
       openPayableCents: sum(payables, (p) => p.nature === "credit" ? 0 : Number(p.open_amount)),
       unlinkedFcr,
+      previousYearExpenses,
       budgets: yearBudgets.map((b) => ({
         id: b.id,
         year: b.year,

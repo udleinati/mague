@@ -567,7 +567,8 @@ que nenhum orçamento prevê são linhas do principal, sem previsto. **Previsto*
 **reforço do FCR** (transferências FCR → ordinária ligadas ao orçamento). **Gasto** = despesas
 imputadas, pagas ou não, menos o **recuperado** (refaturado a frações ou devolvido pelo fornecedor).
 **Folga** = previsto - gasto; negativa = acima do previsto. O gasto conta pela competência e o caixa
-pela data do movimento: não têm de coincidir.
+pela data do movimento: não têm de coincidir. Uma despesa de um ano anterior paga neste aparece à
+parte, sem contar no gasto.
 
 **Execução por Ata** (`/reports/assemblies`): a mesma execução, vista a partir da assembleia que
 aprovou o orçamento, com a cobrança das quotas geradas por ele (`source_type='budget'`).

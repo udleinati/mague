@@ -6,7 +6,11 @@ import { render } from "$panel/render.ts";
 import { client } from "$panel/client.ts";
 import { currentCondominiumId } from "$panel/context.ts";
 import { requireCurrentCondominium } from "$panel/condominium.ts";
-import type { AnnualAccountsProposal, AnnualAccountsReport } from "$shared/client/admin/report.ts";
+import type {
+  AnnualAccountsProposal,
+  AnnualAccountsReport,
+  PreviousYearExpense,
+} from "$shared/client/admin/report.ts";
 import { formatMoney } from "$shared/format/mod.ts";
 
 // Só se comenta um desvio que se note: 10% da rubrica e pelo menos 100 €.
@@ -48,6 +52,7 @@ export function annualAccountsView(
     monthlyCents: p.units.reduce((acc, u) => acc + u.monthlyCents, 0),
     annualCents: p.units.reduce((acc, u) => acc + u.annualCents, 0),
   }));
+  const previousYears = groupPreviousYears(report.previousYearExpenses);
   const documentTitle = `Relatório de contas de ${year}` +
     (proposals.length > 0 ? ` e proposta de orçamento para ${year + 1}` : "");
 
@@ -78,6 +83,8 @@ export function annualAccountsView(
           .slice(0, TOP_EXPENSES),
       })),
     proposals,
+    previousYears,
+    previousYearCents: previousYears.reduce((acc, e) => acc + e.paidCents, 0),
     debtTotalCents: report.debts.blocks.reduce(
       (acc, b) => acc + b.yearCents + b.previousCents,
       0,
@@ -93,6 +100,17 @@ export function annualAccountsView(
       proposals: proposals.map((p) => ({ label: p.label, totalCents: p.totalCents })),
     }),
   };
+}
+
+/** Junta as partes da mesma conta: no papel interessa o que se pagou, não em quantas vezes. */
+function groupPreviousYears(expenses: PreviousYearExpense[]) {
+  const groups = new Map<string, PreviousYearExpense>();
+  for (const e of expenses) {
+    const key = JSON.stringify([e.accountName, e.supplierName, e.competencePeriod]);
+    const paidCents = (groups.get(key)?.paidCents ?? 0) + e.paidCents;
+    groups.set(key, { ...e, paidCents });
+  }
+  return [...groups.values()];
 }
 
 /** Rubricas do ano e da proposta lado a lado: uma que desaparece também é informação. */

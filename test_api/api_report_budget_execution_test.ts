@@ -189,6 +189,50 @@ describe("reports/budget-execution", () => {
     assertEquals([cash.inCents, cash.outCents], [before.inCents, before.outCents]);
   });
 
+  it("despesa de 2025 paga em 2026 sai do caixa e lista-se à parte, sem contar no gasto", async () => {
+    const before = await report();
+    assertEquals(before.previousYearExpenses, []);
+    const { id } = (await client.admin.createCharge({
+      kind: "payable",
+      chargeType: "expense",
+      description: "Luz de dezembro",
+      accountId: luz,
+      supplierId,
+      issueDate: "2026-01-05",
+      dueDate: "2026-01-31",
+      competencePeriod: "2025-12-01",
+      amountCents: 700,
+    }, hdr())).data;
+    // Por pagar ainda não saiu de caixa nenhum.
+    assertEquals((await report()).previousYearExpenses, []);
+
+    const pay = async (amount: number, date: string) =>
+      await post("/settlements", {
+        settlementType: "bank_reconciliation",
+        bankTransactionId: await bankTx(-amount, date),
+        debitChargeId: id,
+        amount,
+        settlementDate: date,
+      });
+    await pay(200, "2025-12-31");
+    await pay(500, "2026-01-06");
+    const after = await report();
+    // Só a parte paga neste ano.
+    assertEquals(
+      after.previousYearExpenses.map((e) => [e.id, e.competencePeriod, e.paidOn, e.paidCents]),
+      [[id, "2025-12-01", "2026-01-06", 500]],
+    );
+    assertEquals(after.budgets[0].actualCents, before.budgets[0].actualCents);
+    assertEquals(after.cash.outCents, before.cash.outCents + 500);
+
+    // Etiquetada num orçamento de 2026 já conta nele: listá-la também era contá-la duas vezes.
+    await client.admin.setChargeBudget(id, principal, hdr());
+    const tagged = await report();
+    assertEquals(tagged.previousYearExpenses, []);
+    assertEquals(tagged.budgets[0].actualCents, before.budgets[0].actualCents + 700);
+    await client.admin.setChargeBudget(id, null, hdr());
+  });
+
   it("execução, Ata e movimentos dão os mesmos números", async () => {
     const asm = `bx_a_${ts}`;
     await sqlExec(`

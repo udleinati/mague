@@ -11,7 +11,13 @@ import type { Postgres } from "$api/libs/postgres/postgres.ts";
 import { requireCondominiumId } from "$api/libs/shared/require_condominium.ts";
 import { type BudgetPdfPayload, loadBudgetPdfPayload } from "../budget/_pdf_payload.ts";
 import { buildBudgetExecutions, type PayableRow, sum, withOffBudget } from "./_budget_execution.ts";
-import { loadBudgetLines, loadBudgets, loadPayables, loadQuotaUnits } from "./_execution_query.ts";
+import {
+  loadBudgetLines,
+  loadBudgets,
+  loadPayables,
+  loadPreviousYearExpenses,
+  loadQuotaUnits,
+} from "./_execution_query.ts";
 import { buildCashMovements, loadCashYears } from "./cash_movements.ts";
 
 export const annualAccountsReport = async (ctx: Context, postgres: Postgres) => {
@@ -43,18 +49,29 @@ export const annualAccountsReport = async (ctx: Context, postgres: Postgres) => 
   const works = yearBudgets.filter((b) => b.type === "suplementar");
   const proposed = budgets.filter((b) => Number(b.year) === year + 1 && b.type === "principal");
 
-  const [lines, payables, cash, transfers, quotas, openPayableCents, debts, units, assemblyDate] =
-    await Promise.all([
-      loadBudgetLines(postgres, budgets.map((b) => b.id)),
-      loadPayables(postgres, condominiumId, pastBudgets.map((b) => b.id), years.map(String)),
-      buildCashMovements(postgres, condominiumId, year),
-      loadFcrTransfers(postgres, condominiumId, year),
-      loadQuotaUnits(postgres, condominiumId, works.map((b) => b.id)),
-      loadOpenPayables(postgres, condominiumId, yearEnd, asOf),
-      loadDebtsByBlock(postgres, condominiumId, year, asOf),
-      loadUnits(postgres, condominiumId),
-      loadAssemblyDate(postgres, condominiumId, year + 1),
-    ]);
+  const [
+    lines,
+    payables,
+    cash,
+    transfers,
+    quotas,
+    openPayableCents,
+    debts,
+    units,
+    assemblyDate,
+    previousYearExpenses,
+  ] = await Promise.all([
+    loadBudgetLines(postgres, budgets.map((b) => b.id)),
+    loadPayables(postgres, condominiumId, pastBudgets.map((b) => b.id), years.map(String)),
+    buildCashMovements(postgres, condominiumId, year),
+    loadFcrTransfers(postgres, condominiumId, year),
+    loadQuotaUnits(postgres, condominiumId, works.map((b) => b.id)),
+    loadOpenPayables(postgres, condominiumId, yearEnd, asOf),
+    loadDebtsByBlock(postgres, condominiumId, year, asOf),
+    loadUnits(postgres, condominiumId),
+    loadAssemblyDate(postgres, condominiumId, year + 1),
+    loadPreviousYearExpenses(postgres, condominiumId, year, yearBudgets.map((b) => b.id)),
+  ]);
   const { byBudget, offBudget } = buildBudgetExecutions(budgets, lines, payables);
 
   const [current, proposals] = await Promise.all([
@@ -135,6 +152,7 @@ export const annualAccountsReport = async (ctx: Context, postgres: Postgres) => 
         closingCents: cash.closing.fcrCents,
       },
       openPayableCents,
+      previousYearExpenses,
       debts,
       proposals: proposals.filter((p) => p !== null).map((p) => toProposal(p, current, units)),
       suppliers: suppliersOf(payables.filter((p) => p.competence_period.startsWith(String(year)))),

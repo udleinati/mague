@@ -86,6 +86,7 @@ const report = (over: Partial<AnnualAccountsReport> = {}): AnnualAccountsReport 
     closingCents: 40000,
   },
   openPayableCents: 8000,
+  previousYearExpenses: [],
   debts: { cutoff: "2025-12-31", blocks: [{ block: "1", yearCents: 3000, previousCents: 1000 }] },
   proposals: [],
   suppliers: [],
@@ -217,4 +218,28 @@ Deno.test("relatório de contas - nome do condomínio não escapa do CSS nem do 
   );
   assert(!page.includes("<script>alert(1)"));
   assert(!page.includes("</script><b>x"));
+});
+
+Deno.test("relatório de contas - paga este ano mas de outro: explica os pagamentos, sem mexer no gasto", async () => {
+  // Sem isto a assembleia vê sair dinheiro que nenhuma rubrica do ano explica.
+  const part = {
+    id: "prev1",
+    code: "D0002",
+    description: "Limpeza da fração 9Z",
+    accountName: "Limpeza",
+    supplierName: "Fornecedor Y",
+    competencePeriod: "2024-12-01",
+    paidOn: "2025-01-06",
+    paidCents: 12000,
+  };
+  const previousYearExpenses = [part, { ...part, id: "prev2", paidCents: 345 }];
+  const page = printed(await html({ previousYearExpenses })).replaceAll("\u00a0", " ");
+  // Uma conta paga em duas vezes lê-se como uma só.
+  assertStringIncludes(page, "Limpeza, Fornecedor Y (Dez/2024): 123,45 €");
+  assertStringIncludes(page, "Inclui 123,45 € de despesas de anos anteriores, pagas em 2025");
+  assertStringIncludes(page, "Não inclui 123,45 € de despesas de anos anteriores");
+  // A descrição pode identificar uma fração: fica só a rubrica.
+  assert(!page.includes("fração 9Z"));
+  assertEquals(view({ previousYearExpenses }).spentCents, view().spentCents);
+  assert(!(await html()).includes("de anos anteriores, pagas"));
 });
