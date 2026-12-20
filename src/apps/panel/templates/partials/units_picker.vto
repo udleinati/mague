@@ -30,10 +30,6 @@
     if (window.__upInit) return;
     window.__upInit = true;
 
-    function normalize(s) {
-      return (s || "").toString().toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
-    }
-
     function init(root) {
       if (root.__upBound) return;
       root.__upBound = true;
@@ -90,12 +86,12 @@
       }
 
       function renderDropdown() {
-        const q = normalize(search.value);
+        const q = window.normalizeSearch(search.value);
         const items = all
           .filter((u) => !selected.includes(u.id))
           .filter((u) => {
             if (!q) return true;
-            const hay = normalize(u.designation + " " + (u.identifier || ""));
+            const hay = window.normalizeSearch(u.designation + " " + (u.identifier || ""));
             return hay.includes(q);
           });
         dropdown.innerHTML = "";

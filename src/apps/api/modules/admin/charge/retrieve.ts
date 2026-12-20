@@ -4,6 +4,7 @@ import { requireCondominiumId } from "$api/libs/shared/require_condominium.ts";
 import { requireParam } from "$api/libs/shared/require_param.ts";
 import { findEntityOrFail } from "$api/libs/shared/find_entity.ts";
 import { CHARGE_PROJECTION, formatChargeForResponse } from "./_projection.ts";
+import { loadRecoveredAmounts } from "./_recovered.ts";
 
 export const getCharge = async (ctx: Context, postgres: Postgres) => {
   const condominiumId = requireCondominiumId(ctx);
@@ -23,5 +24,14 @@ export const getCharge = async (ctx: Context, postgres: Postgres) => {
   );
   const charge = findEntityOrFail(result, "Cobrança");
 
-  return ctx.json({ data: formatChargeForResponse(charge) });
+  const recovered = charge.kind === "payable"
+    ? await loadRecoveredAmounts(postgres, condominiumId)
+    : null;
+
+  return ctx.json({
+    data: {
+      ...formatChargeForResponse(charge),
+      recoveredAmount: recovered?.get(charge.id) ?? 0,
+    },
+  });
 };

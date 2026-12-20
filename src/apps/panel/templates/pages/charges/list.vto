@@ -4,5 +4,8 @@
 <div id="charges-fragment">
   {{ include "pages/charges/_list_fragment.vto" }}
 </div>
+{{ if kind === "payable" }}
+  {{ include "partials/recurring_history_dialog.vto" }}
+{{ /if }}
 
 {{ /layout }}

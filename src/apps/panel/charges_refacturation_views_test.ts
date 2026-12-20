@@ -56,9 +56,17 @@ const showCtx = (over: Record<string, unknown> = {}) => ({
   sourceCharge: null,
   refacturations: [refacturation()],
   refacturedTotal: 10000,
+  refundedTotal: 0,
+  netCost: 40000,
   refacturable: 40000,
   canRefacture: true,
-  units: [{ id: "u1", designation: "A", identifier: "Bloco 3 - Loja 1", permillage: 100 }],
+  units: [{
+    id: "u1",
+    designation: "A",
+    identifier: "Bloco 3 - Loja 1",
+    permillage: 100,
+    people: [{ name: "João Manuel da Silva", initials: "JS" }],
+  }],
   supplierLabel: null,
   unitLabel: null,
   accountLabel: null,
@@ -128,4 +136,42 @@ Deno.test("refaturação: cancelada lê-se como cancelada e não conta como emit
   assertStringIncludes(row, "Cancelado");
   assert(!row.includes("Aberto"), "cancelada não pode aparecer como Aberto");
   assertStringIncludes(html, "1 emitida(s)");
+});
+
+Deno.test("despesa: mostra o custo que ficou no condomínio e como se chega lá", async () => {
+  const html = await render(
+    "pages/charges/show.vto",
+    showCtx({ refundedTotal: 2500, netCost: 37500 }),
+  );
+  const card = html.slice(html.indexOf("Custo do condomínio"));
+  assertStringIncludes(card, "375,00");
+  assertStringIncludes(card, "100,00 € refaturado");
+  assertStringIncludes(card, "25,00 € devolvido");
+});
+
+Deno.test("despesa cancelada ou devolução não tem custo para mostrar", async () => {
+  const html = await render(
+    "pages/charges/show.vto",
+    showCtx({ charge: charge({ status: "cancelled" }), netCost: null }),
+  );
+  assert(!html.includes("Custo do condomínio"));
+});
+
+Deno.test("refaturar: encontra-se a fração pelo nome, que aparece só em iniciais", async () => {
+  // Quem refatura sabe o nome da pessoa, não a letra da fração.
+  const html = await render("pages/charges/show.vto", showCtx());
+  const row = html.slice(html.indexOf("data-refact-haystack"));
+  assertStringIncludes(row.slice(0, row.indexOf(">")), "João Manuel da Silva");
+  assertStringIncludes(row, 'title="João Manuel da Silva">JS<');
+});
+
+Deno.test("histórico: só a despesa que veio de um recorrente o oferece", async () => {
+  const recurring = await render(
+    "pages/charges/show.vto",
+    showCtx({ charge: charge({ sourceType: "recurring_template", sourceId: "tpl1" }) }),
+  );
+  assertStringIncludes(recurring, "/admin/c/c1/recurring/tpl1/history?chargeId=ch_src");
+  assertStringIncludes(recurring, 'id="recurring_history_modal"');
+  const single = await render("pages/charges/show.vto", showCtx());
+  assert(!single.includes("recurring_history_modal"));
 });

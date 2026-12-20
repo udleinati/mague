@@ -6,7 +6,9 @@ import { parseEurosToCents } from "$shared/money/parse_euros.ts";
 import { resolveServerYearParam } from "$shared/year_filter/mod.ts";
 import { parseFormString } from "$panel/libs/form_parsing.ts";
 import { lastDayOfNextMonth } from "$shared/time/month.ts";
+import { isOccupancyActive } from "$panel/libs/occupancy.ts";
 import {
+  nameInitials,
   supplierLabel as labelForSupplier,
   unitLabel as labelForUnit,
 } from "$shared/labels/mod.ts";
@@ -249,7 +251,16 @@ export async function showCharge(
 
   const charge = chargeResult.data;
   const refactsList = refactsResult.data;
-  const units = unitsResult.data;
+  const today = new Date().toISOString().slice(0, 10);
+  // Os mesmos nomes da coluna "Ocupantes" da listagem de frações.
+  const units = unitsResult.data.map((u) => ({
+    ...u,
+    people: [
+      ...new Set(
+        (u.occupants ?? []).filter((o) => isOccupancyActive(o, today)).map((o) => o.occupant.name),
+      ),
+    ].map((name) => ({ name, initials: nameInitials(name) })),
+  }));
 
   // Server-side já trouxe só filhos (sourceId=id); o filter por chargeType
   // fica por segurança (outros tipos com mesmo sourceId no futuro).
@@ -301,6 +312,13 @@ export async function showCharge(
     charge.chargeType !== "refacturation" &&
     charge.status !== "cancelled";
   const refacturable = Number(charge.originalAmount ?? 0) - refacturedTotal;
+
+  // Custo do condomínio (ADR 0041). Canceladas e devoluções não são um custo.
+  const recovered = charge.recoveredAmount ?? 0;
+  const netCost =
+    charge.kind === "payable" && charge.nature === "debit" && charge.status !== "cancelled"
+      ? charge.originalAmount - recovered
+      : null;
 
   // Cancelar desfaz os offsets (charge_offset) no mesmo ato; um pagamento
   // conciliado com o banco bloqueia. Mesmo guard da API (charge/cancel.ts).
@@ -360,6 +378,8 @@ export async function showCharge(
     sourceCharge,
     refacturations,
     refacturedTotal,
+    refundedTotal: recovered - refacturedTotal,
+    netCost,
     refacturable,
     canRefacture,
     canCancel,
@@ -374,7 +394,7 @@ export async function showCharge(
     attachments,
     budgets,
     // Default do vencimento da refaturação: último dia do mês seguinte.
-    refacturationDueDate: lastDayOfNextMonth(new Date().toISOString().slice(0, 10)),
+    refacturationDueDate: lastDayOfNextMonth(today),
     flash,
   });
 }

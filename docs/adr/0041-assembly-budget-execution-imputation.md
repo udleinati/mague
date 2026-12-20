@@ -38,7 +38,8 @@ de `buildCashMovements`, o mesmo de "Movimentos do ano". Nenhuma página refaz c
 
 - **Gasto = fatura - recuperado.** Recuperado é o que foi refaturado a frações (não cancelado) mais
   o que o fornecedor devolveu. Segue a despesa de origem, por `source_id`, e por isso cai no mesmo
-  orçamento que ela. Uma devolução sem despesa de origem abate na sua própria rubrica.
+  orçamento que ela. Uma devolução sem despesa de origem abate na sua própria rubrica. A soma vive
+  em `charge/_recovered.ts` e dá também o "Custo do condomínio" na página e na lista de despesas.
 - **Previsto = rubricas + reforço do FCR.** O reforço são as transferências FCR → ordinária com
   `finance.fcr_transfer.budget_id` nesse orçamento. Com uma só rubrica soma-se a ela; com várias
   fica em linha própria, porque reparti-lo era inventar.

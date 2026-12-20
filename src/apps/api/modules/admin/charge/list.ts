@@ -11,11 +11,11 @@
 //   ?sourceId=... (ex: refaturações de uma charge - sourceId=<charge.id>)
 //   ?competence_from=YYYY-MM-DD&competence_to=YYYY-MM-DD
 //   ?year=YYYY  → filtro por ano de competence_period (mais simples que from/to)
-//   ?search=…   → ILIKE sobre code + description (pesquisa server-side)
+//   ?search=…   → code + description (ILIKE) ou fração, com "Bloco 2 1 B" = "Bloco 2 - 1º B"
 //   ?withMeta=1 → resposta inclui meta { availableYears, outOfYear }
 
 import type { Context } from "hono";
-import { count, gt, lt, or, sql, sum } from "drizzle-orm";
+import { count, gt, lt, or, type SQL, sql, sum } from "drizzle-orm";
 import { STATUS_CODE } from "@std/http";
 import { Postgres } from "$api/libs/postgres/postgres.ts";
 import { schema } from "$api/libs/postgres/schemas/mod.ts";
@@ -38,12 +38,28 @@ import {
 } from "$api/libs/shared/list_query.ts";
 import { AppError } from "$api/libs/error/app_error.ts";
 import { CHARGE_PROJECTION, formatChargeForResponse } from "./_projection.ts";
+import { loadRecoveredAmounts } from "./_recovered.ts";
 
 const OPEN_ANY_STATUSES = ["open", "partial", "overdue"] as const;
 
 /** CSV → lista de tipos; sem allow-list (charge_type não tem enum canónico). */
 const csvList = (raw: string | undefined): string[] =>
   (raw ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+
+// "-", "º" e espaços repetidos valem um espaço; par de `normalizeSearch` em layouts/admin.vto.
+const looseText = (text: SQL) =>
+  sql`btrim(regexp_replace(lower(${text}), '[-º°ª[:space:]]+', ' ', 'g'))`;
+
+const unitMatches = (search: string | undefined): SQL | undefined => {
+  const q = search?.trim();
+  if (!q) return undefined;
+  const label = looseText(sql`u.designation || ' ' || COALESCE(u.identifier, '')`);
+  return sql`EXISTS (
+    SELECT 1 FROM core.unit u
+    WHERE u.id = ${schema.charge.unitId}
+      AND position(${looseText(sql`${q}::text`)} IN ${label}) > 0
+  )`;
+};
 
 export const listCharges = async (ctx: Context, postgres: Postgres) => {
   const condominiumId = requireCondominiumId(ctx);
@@ -114,7 +130,10 @@ export const listCharges = async (ctx: Context, postgres: Postgres) => {
     eqIf(schema.charge.sourceId, sourceId),
     dateRange(schema.charge.competencePeriod, competence_from, competence_to),
     yearRange(schema.charge.competencePeriod, year),
-    searchILike([schema.charge.code, schema.charge.description], search),
+    or(
+      searchILike([schema.charge.code, schema.charge.description], search),
+      unitMatches(search),
+    ),
   );
 
   const rows = await postgres.query((db) =>
@@ -137,7 +156,13 @@ export const listCharges = async (ctx: Context, postgres: Postgres) => {
     })
   );
 
-  const data = rows.map(formatChargeForResponse);
+  const recovered = rows.some((r) => r.kind === "payable")
+    ? await loadRecoveredAmounts(postgres, condominiumId)
+    : null;
+  const data = rows.map((r) => ({
+    ...formatChargeForResponse(r),
+    recoveredAmount: recovered?.get(r.id) ?? 0,
+  }));
 
   // count(*) sob o MESMO where para totalPages. Só corre se isPaginated.
   const pagination = isPaginated

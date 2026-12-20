@@ -7,6 +7,7 @@
 
 import { sql } from "drizzle-orm";
 import type { Postgres } from "$api/libs/postgres/postgres.ts";
+import { recoveredBySource } from "../charge/_recovered.ts";
 import type { BudgetLineRow, BudgetRow, PayableRow } from "./_budget_execution.ts";
 
 /** Lista de valores para `IN (...)` em SQL cru - um placeholder por item. */
@@ -124,16 +125,7 @@ export function loadPayables(
       FROM finance.charge c
       LEFT JOIN finance.chart_of_account coa ON coa.id = c.account_id
       LEFT JOIN core.supplier s ON s.id = c.supplier_id
-      LEFT JOIN (
-        SELECT r.source_id,
-               SUM(r.original_amount) FILTER (WHERE r.source_type = 'refacturation') AS refactured_cents,
-               SUM(r.original_amount) FILTER (WHERE r.source_type = 'supplier_refund') AS refunded_cents
-        FROM finance.charge r
-        WHERE r.condominium_id = ${condominiumId}
-          AND r.source_type IN ('refacturation', 'supplier_refund')
-          AND r.status <> 'cancelled'
-        GROUP BY r.source_id
-      ) back ON back.source_id = c.id
+      LEFT JOIN ${recoveredBySource(condominiumId)} back ON back.source_id = c.id
       WHERE c.condominium_id = ${condominiumId}
         AND c.kind = 'payable'
         AND c.status <> 'cancelled'
