@@ -517,7 +517,7 @@ export async function portalAssemblyDetail(assemblyId: string) {
 }
 
 // Detalhe read-only de orçamento aprovado: metadados, KPIs, quota desta fração
-// e rubricas. Rejeita rascunhos (status !== "approved") com erro claro.
+// e rubricas. Um orçamento por aprovar responde 404 na API.
 export async function portalBudgetDetail(budgetId: string) {
   const unitId = requireUnitId();
 
@@ -548,18 +548,6 @@ export async function portalBudgetDetail(budgetId: string) {
     lines: BudgetLine[];
   };
   const budget = budgetRes.data as unknown as Budget;
-
-  // Portal só mostra aprovados.
-  if (budget.status !== "approved") {
-    return await render("pages/errors/not_found.vto", {
-      title: "Orçamento não acessível",
-      heading: "Orçamento não disponível",
-      subtitle: "Este orçamento ainda não foi aprovado em assembleia.",
-      attemptedPath: `/portal/c/.../orcamentos/${budgetId}`,
-      showDashboard: false,
-      showChoose: false,
-    });
-  }
 
   // Defesa de janela: owner antigo não vê orçamentos de anos em que
   // não foi proprietário.

@@ -5,21 +5,21 @@ import { requireCondominiumId } from "$api/libs/shared/require_condominium.ts";
 import { requireParam } from "$api/libs/shared/require_param.ts";
 import { AppError } from "$api/libs/error/app_error.ts";
 import { BUDGET_PROJECTION, formatBudgetForResponse } from "./_projection.ts";
-import { schema } from "$api/libs/postgres/schemas/mod.ts";
-import { and, eq, isNull } from "drizzle-orm";
+import { budgetDetailWhere, type BudgetScope } from "./_query.ts";
 
-export const getBudget = async (ctx: Context, postgres: Postgres) => {
+// `scope` é injetado pelo caller, nunca da query string (ADR 0003).
+export const getBudget = async (
+  ctx: Context,
+  postgres: Postgres,
+  opts: { scope?: BudgetScope } = {},
+) => {
   const condominiumId = requireCondominiumId(ctx);
 
   const budgetId = requireParam(ctx, "budgetId");
 
   const result = await postgres.query((db) =>
     db.query.budget.findFirst({
-      where: and(
-        eq(schema.budget.id, budgetId),
-        eq(schema.budget.condominiumId, condominiumId),
-        isNull(schema.budget.deletedAt),
-      ),
+      where: budgetDetailWhere(budgetId, condominiumId, opts.scope ?? "all"),
       ...BUDGET_PROJECTION,
     })
   );

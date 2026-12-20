@@ -11,11 +11,9 @@ import { signSessionToken } from "$api/libs/session/jwt.ts";
 import { formatAuthSessionForResponse } from "./_projection.ts";
 import { findActiveUsersByNif } from "./_accounts_by_nif.ts";
 import {
-  checkLoginRateLimit,
   clearLoginAttempts,
-  RATE_LIMIT_MAX,
-  RATE_LIMIT_WINDOW_SECONDS,
-  recordFailedAttempt,
+  takeLoginAttempt,
+  tooManyAttempts,
 } from "$api/libs/rate_limit/login.ts";
 
 // POST /v1/auth/login { identifier, password } → cria sessão no Valkey.
@@ -43,14 +41,8 @@ export const login = async (ctx: Context, postgres: Postgres) => {
   const ip = ctx.req.header("x-forwarded-for")?.split(",")[0].trim() ?? null;
 
   // Rate limit ANTES de tocar na DB - não vaza info se identifier existe.
-  const rl = await checkLoginRateLimit(identifier, ip);
-  if (rl.blocked) {
-    throw new AppError({
-      message: `Demasiadas tentativas. Aguarda ${Math.ceil(rl.retryAfterSeconds / 60)} min.`,
-      statusCode: STATUS_CODE.TooManyRequests,
-      code: "RATE_LIMITED",
-    });
-  }
+  const attempt = await takeLoginAttempt(identifier, ip);
+  if (attempt.blocked) throw tooManyAttempts(attempt);
 
   // NIF vive em core.occupant - login por NIF resolve via
   // occupant → user_id (qualquer condo serve); email vai direto ao core.user.
@@ -73,7 +65,6 @@ export const login = async (ctx: Context, postgres: Postgres) => {
 
   // Falha com tracking. Mensagem genérica: não vaza user inexistente vs password errada.
   const failLogin = async (userIds: string[]) => {
-    const { idIpAttempts } = await recordFailedAttempt(identifier, ip);
     // Counter lifetime na DB; só se o user existe (não criamos rows fantasma).
     if (userIds.length > 0) {
       await postgres.query((db) =>
@@ -85,14 +76,11 @@ export const login = async (ctx: Context, postgres: Postgres) => {
           .where(and(inArray(schema.user.id, userIds), isNull(schema.user.deletedAt)))
       );
     }
-    const code = idIpAttempts > RATE_LIMIT_MAX ? "RATE_LIMITED" : "INVALID_CREDENTIALS";
-    const message = idIpAttempts > RATE_LIMIT_MAX
-      ? `Demasiadas tentativas. Aguarda ${Math.ceil(RATE_LIMIT_WINDOW_SECONDS / 60)} min.`
-      : "Credenciais inválidas";
-    const status = idIpAttempts > RATE_LIMIT_MAX
-      ? STATUS_CODE.TooManyRequests
-      : STATUS_CODE.Unauthorized;
-    throw new AppError({ message, statusCode: status, code });
+    throw new AppError({
+      message: "Credenciais inválidas",
+      statusCode: STATUS_CODE.Unauthorized,
+      code: "INVALID_CREDENTIALS",
+    });
   };
 
   // Com o mesmo NIF em várias contas, entra a conta cuja password bate.

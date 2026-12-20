@@ -24,11 +24,13 @@ export const portalGetAssembly = (ctx: Context, postgres: Postgres) =>
 // Anexos da assembleia: handlers próprios em `portal/assembly_attachments.ts`
 // (o admin não filtra draft - o portal precisa do gate de visibilidade).
 
-// Orçamentos do condomínio.
-export const portalListBudgets = (ctx: Context, postgres: Postgres) => listBudgets(ctx, postgres);
-export const portalGetBudget = (ctx: Context, postgres: Postgres) => getBudget(ctx, postgres);
+// Orçamentos - `scope: "public"` só mostra os aprovados (ADR 0003).
+export const portalListBudgets = (ctx: Context, postgres: Postgres) =>
+  listBudgets(ctx, postgres, { scope: "public" });
+export const portalGetBudget = (ctx: Context, postgres: Postgres) =>
+  getBudget(ctx, postgres, { scope: "public" });
 export const portalGetBudgetQuotaMap = (ctx: Context, postgres: Postgres) =>
-  getBudgetQuotaMap(ctx, postgres);
+  getBudgetQuotaMap(ctx, postgres, { scope: "public" });
 
 // Contas bancárias - IBAN onde pagar. O serializer admin não expõe saldos/ledger.
 export const portalListBankAccounts = (ctx: Context, postgres: Postgres) =>

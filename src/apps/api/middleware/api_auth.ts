@@ -1,6 +1,6 @@
 import type { Context, MiddlewareHandler } from "hono";
 import { HttpError } from "./error.ts";
-import { getSession, refreshSessionTtl } from "$api/libs/session/store.ts";
+import { getSession, predatesPasswordChange, refreshSessionTtl } from "$api/libs/session/store.ts";
 import { extractSidFromBearer } from "$api/libs/session/jwt.ts";
 import { postgres } from "$api/libs/postgres/postgres.ts";
 import { loadUserMembership, type UserMembership } from "$api/libs/membership/mod.ts";
@@ -37,6 +37,9 @@ export function apiAuth(): MiddlewareHandler<ApiEnv> {
 
     const membership = await loadUserMembership(postgres, s.userId);
     if (!membership) throw new HttpError(401, "Utilizador da sessão não encontrado");
+    if (predatesPasswordChange(s, membership.user)) {
+      throw new HttpError(401, "Sessão inválida ou expirada");
+    }
 
     // Sliding TTL (ADR 0020): refresca a sessão a cada request autenticada.
     // Fire-and-forget: se Valkey falhar, a sessão só expira mais cedo.

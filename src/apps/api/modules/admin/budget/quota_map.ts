@@ -1,12 +1,13 @@
 import type { Context } from "hono";
 import { STATUS_CODE } from "@std/http";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { Postgres } from "$api/libs/postgres/postgres.ts";
 import { schema } from "$api/libs/postgres/schemas/mod.ts";
 import { requireCondominiumId } from "$api/libs/shared/require_condominium.ts";
 import { requireParam } from "$api/libs/shared/require_param.ts";
 import { AppError } from "$api/libs/error/app_error.ts";
 import { formatBudgetQuotaMapForResponse } from "./_projection_quota_map.ts";
+import { budgetQuotaMapWhere, type BudgetScope } from "./_query.ts";
 import { loadBilledByUnit } from "./_billed_by_unit.ts";
 import { computeQuotaPreview } from "./quota_preview.ts";
 import { unitNaturalOrder } from "$api/libs/postgres/order_by.ts";
@@ -15,7 +16,12 @@ import { unitNaturalOrder } from "$api/libs/postgres/order_by.ts";
 // Lê finance.v_budget_quota_map (012_view_budget_quota_map.sql). LEFT JOIN com
 // core.unit para trazer o `identifier` (Bloco/Piso/Loja) - a view não o
 // expõe.
-export const getBudgetQuotaMap = async (ctx: Context, postgres: Postgres) => {
+// `scope` é injetado pelo caller, nunca da query string (ADR 0003).
+export const getBudgetQuotaMap = async (
+  ctx: Context,
+  postgres: Postgres,
+  opts: { scope?: BudgetScope } = {},
+) => {
   const condominiumId = requireCondominiumId(ctx);
 
   const budgetId = requireParam(ctx, "budgetId");
@@ -40,10 +46,7 @@ export const getBudgetQuotaMap = async (ctx: Context, postgres: Postgres) => {
     })
       .from(schema.budgetQuotaMap)
       .leftJoin(schema.unit, eq(schema.unit.id, schema.budgetQuotaMap.unitId))
-      .where(and(
-        eq(schema.budgetQuotaMap.budgetId, budgetId),
-        eq(schema.budgetQuotaMap.condominiumId, condominiumId),
-      ))
+      .where(budgetQuotaMapWhere(budgetId, condominiumId, opts.scope ?? "all"))
       // Ordem natural: A, B, …, Z, AA, AB, … (length asc + alfabético).
       .orderBy(...unitNaturalOrder(schema.budgetQuotaMap.unitDesignation))
   );

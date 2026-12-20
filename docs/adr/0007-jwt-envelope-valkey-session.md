@@ -72,8 +72,8 @@ AsyncLocalStorage (`context.ts`). Se a API rejeitar, o cookie é eliminado e o u
   as permissões nunca estarem desatualizadas.
 - HS256 é simétrico: quem conhecer `SESSION_SECRET` forja envelopes, mas não sessões (o `sid` tem de
   existir em Valkey). O segredo vive em variável de ambiente e a rotação é manual.
-- Não há índice de sessões por utilizador. Cortar o acesso de uma conta faz-se por `user.is_active`
-  (ADR 0020), não a varrer sessões.
+- Não há índice de sessões por utilizador. Cortar o acesso de uma conta faz-se por `user.is_active`,
+  e terminar as sessões antigas por `user.password_changed_at` (ADR 0020), não a varrer sessões.
 - Refresh tokens ou federação OAuth/OIDC cabem no modelo: o login passa a aceitar outra prova de
   identidade e continua a produzir uma sessão interna com envelope.
 

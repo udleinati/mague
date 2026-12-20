@@ -262,7 +262,7 @@ export function registerAuthRoutes(panelRouter: Hono): void {
 
     try {
       await changePassword(token, current, next, confirm);
-      backUrl.searchParams.set("flash", "Senha alterada com sucesso.");
+      backUrl.searchParams.set("flash", "Senha alterada. As outras sessões foram terminadas.");
       backUrl.searchParams.set("flashType", "success");
     } catch (err) {
       const { extractApiErrorMessage } = await import("./_form_error.ts");

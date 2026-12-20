@@ -5,7 +5,17 @@ import { eq } from "drizzle-orm";
 import { Postgres } from "$api/libs/postgres/postgres.ts";
 import { schema } from "$api/libs/postgres/schemas/mod.ts";
 import { AppError } from "$api/libs/error/app_error.ts";
-import { getSession, refreshSessionTtl } from "$api/libs/session/store.ts";
+import {
+  getSession,
+  keepSessionAfterPasswordChange,
+  predatesPasswordChange,
+  refreshSessionTtl,
+} from "$api/libs/session/store.ts";
+import {
+  clearLoginAttempts,
+  takeLoginAttempt,
+  tooManyAttempts,
+} from "$api/libs/rate_limit/login.ts";
 import { extractSidFromBearer } from "$api/libs/session/jwt.ts";
 import { env } from "$config/env.ts";
 
@@ -71,6 +81,20 @@ export const changePassword = async (ctx: Context, postgres: Postgres) => {
     });
   }
 
+  if (predatesPasswordChange(s, user)) {
+    throw new AppError({
+      message: "sessão inválida ou expirada",
+      statusCode: STATUS_CODE.Unauthorized,
+      code: "INVALID_SESSION",
+    });
+  }
+
+  // Mesmo contador do login: com uma sessão roubada não se adivinha a password aqui.
+  const identifier = user.email ?? user.id;
+  const ip = ctx.req.header("x-forwarded-for")?.split(",")[0].trim() ?? null;
+  const attempt = await takeLoginAttempt(identifier, ip);
+  if (attempt.blocked) throw tooManyAttempts(attempt);
+
   const match = await bcrypt.compare(currentPassword, user.passwordHash);
   if (!match) {
     throw new AppError({
@@ -80,13 +104,19 @@ export const changePassword = async (ctx: Context, postgres: Postgres) => {
     });
   }
 
+  await clearLoginAttempts(identifier, ip);
+
   const newHash = await bcrypt.hash(newPassword, 10);
+  const changedAt = new Date();
   await postgres.query((db) =>
     db.update(schema.user)
-      .set({ passwordHash: newHash, passwordChangedAt: new Date(), updatedAt: new Date() })
+      .set({ passwordHash: newHash, passwordChangedAt: changedAt, updatedAt: changedAt })
       .where(eq(schema.user.id, s.userId))
       .returning()
   );
+
+  // As outras sessões deixam de valer (ADR 0020).
+  await keepSessionAfterPasswordChange(s, changedAt);
 
   return new Response(null, { status: STATUS_CODE.NoContent });
 };

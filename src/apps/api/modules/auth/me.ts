@@ -2,7 +2,7 @@ import type { Context } from "hono";
 import { STATUS_CODE } from "@std/http";
 import { Postgres } from "$api/libs/postgres/postgres.ts";
 import { AppError } from "$api/libs/error/app_error.ts";
-import { getSession, refreshSessionTtl } from "$api/libs/session/store.ts";
+import { getSession, predatesPasswordChange, refreshSessionTtl } from "$api/libs/session/store.ts";
 import { extractSidFromBearer } from "$api/libs/session/jwt.ts";
 import { loadUserMembership } from "$api/libs/membership/mod.ts";
 import { env } from "$config/env.ts";
@@ -39,6 +39,14 @@ export const getAuthMe = async (ctx: Context, postgres: Postgres) => {
       message: "Utilizador não encontrado",
       statusCode: STATUS_CODE.NotFound,
       code: "NOT_FOUND",
+    });
+  }
+
+  if (predatesPasswordChange(s, membership.user)) {
+    throw new AppError({
+      message: "sessão inválida ou expirada",
+      statusCode: STATUS_CODE.Unauthorized,
+      code: "INVALID_SESSION",
     });
   }
 

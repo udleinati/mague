@@ -67,6 +67,19 @@ inatividade, `GET /v1/auth/me` falha, o panel elimina o cookie e redireciona par
 - Alterar `is_active` é uma operação de identidade global: pertence ao Super, nunca a um
   administrador de condomínio. A API não expõe endpoint para o fazer.
 
+### Mudar a palavra-passe termina as outras sessões
+
+- Uma sessão criada antes de `core.user.password_changed_at` não vale: `predatesPasswordChange`
+  corre em `apiAuth`, em `GET /v1/auth/me` e em `change-password`, e a resposta é 401. Cobre os
+  quatro sítios que mudam a palavra-passe (a própria pessoa, o link do email, o convite e a
+  reposição pela administração).
+- A sessão que fez a mudança continua: `keepSessionAfterPasswordChange` regrava o `createdAt` dela.
+- `me/theme` e `me/terms-acknowledged` não fazem a verificação: só gravam preferências da própria
+  conta e não devolvem dados.
+- `change-password` gasta tentativas do mesmo contador do login. Nos dois, a tentativa conta
+  **antes** de comparar a palavra-passe (`takeLoginAttempt`) e é devolvida se estiver certa: contada
+  depois, pedidos em paralelo passavam todos.
+
 O que **não** é `user.is_active`:
 
 - Retirar o acesso de administrador a um condomínio: é o toggle `isManager` do
@@ -105,7 +118,9 @@ O que **não** é `user.is_active`:
 
 - `signSessionToken(sid, x)` e `createSession({ ttlSeconds: x })` com o **mesmo** `x`: acabou a
   separação entre cap do JWT e idle TTL.
-- Rota em `/v1/auth/*` que exige sessão e não chama `refreshSessionTtl`.
+- Rota em `/v1/auth/*` que exige sessão e não chama `refreshSessionTtl`, ou que devolve dados sem
+  `predatesPasswordChange`.
+- Palavra-passe comparada sem `takeLoginAttempt` antes.
 - Autenticação ou autorização que consulta `core.user` sem `is_active = true`, ou que passa
   `includeInactive: true`.
 - `user.is_active` usado para restringir o acesso a um só condomínio ou para suspender por dívida.
