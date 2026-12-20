@@ -14,7 +14,7 @@
       { value: String(summary.total) + " linhas", plain: true },
     ]
   } }}
-    <button type="submit" form="import-commit-form" class="btn btn-sm btn-primary">Importar selecionados</button>
+    <button type="submit" form="import-commit-form" class="btn btn-sm btn-primary" {{ if summary.new === 0 }}disabled{{ /if }}>Importar selecionados</button>
   {{ /layout }}
 
   <div class="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 mb-6">
@@ -56,7 +56,7 @@
       <div class="flex items-center justify-between p-4 border-b border-base-200">
         <div class="text-sm font-semibold">Movimentos · {{ rows.length }}</div>
         <div class="flex gap-2">
-          <button type="button" onclick="document.querySelectorAll('input[name^=include_]').forEach((c) => c.checked = true)" class="btn btn-xs btn-ghost">Selecionar todos</button>
+          <button type="button" onclick="document.querySelectorAll('input[name^=include_]:not(:disabled)').forEach((c) => c.checked = true)" class="btn btn-xs btn-ghost">Selecionar todos</button>
           <button type="button" onclick="document.querySelectorAll('input[name^=include_]').forEach((c) => c.checked = false)" class="btn btn-xs btn-ghost">Nenhum</button>
         </div>
       </div>
@@ -82,7 +82,8 @@
               {{ set idx = String(i) }}
               <tr class="border-t border-base-100 text-sm {{ if r.is_duplicate }}opacity-60{{ /if }}">
                 <td class="pl-4">
-                  <input type="checkbox" name="include_{{ idx }}" class="checkbox checkbox-sm checkbox-primary" {{ if !r.is_duplicate }}checked{{ /if }}>
+                  {{# Duplicado = já existe na conta: o commit salta-o de qualquer forma. #}}
+                  <input type="checkbox" name="include_{{ idx }}" class="checkbox checkbox-sm checkbox-primary" {{ if r.is_duplicate }}disabled title="Já importado"{{ else }}checked{{ /if }}>
                 </td>
                 <td class="tabular-nums text-xs text-base-content/70">{{ r.transactionDate }}</td>
                 <td class="text-xs font-mono text-base-content/60">{{ r.kind }}</td>
@@ -113,7 +114,7 @@
 
     <div class="flex justify-between items-center mt-4">
       <a href="/admin/c/{{ currentCondominiumId }}/bank-accounts/{{ account.id }}" class="btn btn-sm btn-ghost">Cancelar</a>
-      <button type="submit" class="btn btn-sm btn-primary">Importar selecionados</button>
+      <button type="submit" class="btn btn-sm btn-primary" {{ if summary.new === 0 }}disabled{{ /if }}>Importar selecionados</button>
     </div>
   </form>
 </div>

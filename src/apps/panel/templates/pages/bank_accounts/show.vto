@@ -217,9 +217,13 @@
               <td>
                 {{ if t.status === "reconciled" }}
                   {{ include "partials/status_badge.vto" { label: "Conciliado", tone: "success", size: "xs" } }}
+                {{ else if t.status === "ignored" }}
+                  {{ include "partials/status_badge.vto" { label: "Ignorado", tone: "muted", size: "xs" } }}
+                {{ else if t.status === "reversed" }}
+                  {{ include "partials/status_badge.vto" { label: "Revertido", tone: "error", size: "xs" } }}
                 {{ else }}
                   <a href="/admin/c/{{ currentCondominiumId }}/reconciliation?bankAccountId={{ account.id }}" class="inline-flex items-center gap-1.5 text-xs font-medium text-warning hover:underline">
-                    <span class="inline-block w-1.5 h-1.5 rounded-full bg-warning"></span>Pendente →
+                    <span class="inline-block w-1.5 h-1.5 rounded-full bg-warning"></span>{{ t.status === "partial" ? "Parcial" : "Pendente" }} →
                   </a>
                 {{ /if }}
               </td>
