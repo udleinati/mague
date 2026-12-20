@@ -28,6 +28,7 @@ describe("admin assembly - compliance legal (Art. 1430-1434 CC)", () => {
   let agendaItemId = "";
   let occupantA = "";
   let occupantB = "";
+  let createdAttendee: Record<string, unknown> = {};
 
   it("setup - condo + 2 units + 2 occupants + assembleia em rascunho", async () => {
     auth = await loginAsSuper();
@@ -165,6 +166,7 @@ describe("admin assembly - compliance legal (Art. 1430-1434 CC)", () => {
     assertEquals(status, 201);
     assertExists(data.id);
     assertEquals(data.isProxy, false);
+    createdAttendee = data;
   });
 
   it("POST /attendees - procuração (is_proxy + proxy_holder_occupant_id)", async () => {
@@ -230,6 +232,28 @@ describe("admin assembly - compliance legal (Art. 1430-1434 CC)", () => {
     const headers = fx.hdr();
     const { data } = await client.admin.listAssemblyAttendees(assemblyId, { headers });
     assertEquals(data.length, 2);
+  });
+
+  // ADR 0011: o email, o id e o IP de quem registou a presença ficam só no audit.
+  it("presenças não dizem quem as registou ou alterou (criar, listar, editar)", async () => {
+    const headers = fx.hdr();
+    const { data: list } = await client.admin.listAssemblyAttendees(assemblyId, { headers });
+    const res = await fetch(
+      `${BASE_URL}/v1/admin/condominiums/${fx.condominium.id}/assemblies/${assemblyId}/attendees/${createdAttendee.id}`,
+      {
+        method: "PATCH",
+        headers: { ...headers, "Content-Type": "application/json" },
+        body: JSON.stringify({ notes: "Chegou atrasado" }),
+      },
+    );
+    assertEquals(res.status, 200);
+    const updated = (await res.json()).data;
+    assertEquals(updated.notes, "Chegou atrasado");
+    for (const row of [createdAttendee, ...list, updated]) {
+      for (const field of ["createdBy", "updatedBy", "deletedBy"]) {
+        assertEquals(field in row, false, `${field} na resposta de uma presença`);
+      }
+    }
   });
 
   // ─── Assinatura da acta (Art. 1434.º) ────────────────────────────────────

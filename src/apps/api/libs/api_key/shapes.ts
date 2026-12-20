@@ -1,11 +1,16 @@
 // O que uma API key vê de cada entidade: só sai o que está aqui descrito. A mesma
 // descrição filtra a resposta, mascara e gera a documentação. Ver ADR 0042.
 
+/** Nome, email e NIF saem com o início e o fim (`M***a S***s`); o telefone só como `***`. */
+export type MaskKind = "name" | "email" | "nif" | "phone" | "iban";
+
 export interface Field {
   text: string;
   example?: unknown;
-  /** O valor é trocado por `***`. */
-  masked?: true;
+  /** Dado pessoal: sai mascarado conforme o tipo. */
+  masked?: MaskKind;
+  /** Descrição do banco: só ficam as palavras do banco e os nomes dos fornecedores. */
+  bank?: true;
   /** Objeto (ou lista de objetos, com `list`). */
   of?: Shape;
   list?: true;
@@ -13,7 +18,18 @@ export interface Field {
 export type Shape = Record<string, Field>;
 
 const f = (text: string, example: unknown): Field => ({ text, example });
-const hidden = (text: string): Field => ({ text, example: "***", masked: true });
+const MASKED_EXAMPLE: Record<MaskKind, string> = {
+  name: "M***a S***s",
+  email: "m***s@g***.com",
+  nif: "2***91",
+  phone: "***",
+  iban: "PT50***0154",
+};
+const hidden = (text: string, masked: MaskKind): Field => ({
+  text,
+  example: MASKED_EXAMPLE[masked],
+  masked,
+});
 const obj = (text: string, of: Shape): Field => ({ text, of });
 const list = (text: string, of: Shape): Field => ({ text, of, list: true });
 
@@ -31,7 +47,7 @@ const unitRef: Shape = {
 const supplierRef: Shape = {
   id,
   name: f("Nome comercial do fornecedor.", "Elevadores Exemplo"),
-  nif: hidden("NIF do fornecedor."),
+  nif: hidden("NIF do fornecedor.", "nif"),
 };
 
 export const unit: Shape = {
@@ -52,10 +68,10 @@ export const unit: Shape = {
     endDate: f("Fim da ligação; vazio se ainda vale.", null),
     occupant: obj("A pessoa.", {
       id,
-      name: hidden("Nome."),
-      email: hidden("Email."),
-      phone: hidden("Telefone."),
-      nif: hidden("NIF."),
+      name: hidden("Nome.", "name"),
+      email: hidden("Email.", "email"),
+      phone: hidden("Telefone.", "phone"),
+      nif: hidden("NIF.", "nif"),
     }),
   }),
   balance: obj("Saldo atual da fração.", {
@@ -136,11 +152,11 @@ export const attachment: Shape = {
 export const supplier: Shape = {
   id,
   name: f("Nome comercial.", "Elevadores Exemplo"),
-  legalName: hidden("Nome legal (pode ser o de uma pessoa)."),
-  nif: hidden("NIF."),
-  contactName: hidden("Pessoa de contacto."),
-  contactEmail: hidden("Email de contacto."),
-  contactPhone: hidden("Telefone de contacto."),
+  legalName: hidden("Nome legal (pode ser o de uma pessoa).", "name"),
+  nif: hidden("NIF.", "nif"),
+  contactName: hidden("Pessoa de contacto.", "name"),
+  contactEmail: hidden("Email de contacto.", "email"),
+  contactPhone: hidden("Telefone de contacto.", "phone"),
   accountId: f("Rubrica habitual deste fornecedor.", "a7Tn51RvBc"),
   notes,
   isActive,
@@ -232,7 +248,7 @@ export const recurring: Shape = {
   updatedAt,
 };
 
-const author: Shape = { email: hidden("Email de quem escreveu.") };
+const author: Shape = { email: hidden("Email de quem escreveu.", "email") };
 const ticketStatus =
   "`open` (aberta), `in_progress` (em curso), `resolved` (resolvida) ou `closed` (fechada)";
 
@@ -565,4 +581,387 @@ export const cashMovements: Shape = {
     outCents: f("Saídas, em cêntimos.", 180000),
     count: f("Número de movimentos.", 12),
   }),
+};
+
+const bankDescription: Field = {
+  text: "Descrição que veio do banco. Nomes e números saem mascarados; ficam as palavras do " +
+    "banco e os nomes dos fornecedores.",
+  example: "TRF SEPA IMEDIATA DE M***a S***s",
+  bank: true,
+};
+const bankAmount = f("Valor em cêntimos: positivo entrou, negativo saiu.", -53704);
+const bankStatus = f(
+  "`unreconciled` (por conciliar), `partial` (conciliado em parte), `reconciled` " +
+    "(conciliado), `ignored` (posto de parte) ou `reversed` (estornado).",
+  "reconciled",
+);
+
+export const bankAccount: Shape = {
+  id,
+  bankName: f("Banco.", "Banco Exemplo"),
+  accountName: f("Nome da conta.", "Conta à ordem"),
+  accountHolder: hidden("Titular.", "name"),
+  iban: hidden("IBAN.", "iban"),
+  kind: f("`bank` (conta bancária) ou `cash` (caixa, em dinheiro).", "bank"),
+  isQuotaPayment: f("`true` na conta onde se pagam as quotas.", true),
+  isActive,
+  openingBalance: f("Saldo inicial, em cêntimos.", 1500000),
+  openingBalanceOrdinaryCents: f("Parte do saldo inicial da conta corrente, em cêntimos.", 1200000),
+  openingBalanceFcrCents: f(
+    "Parte do saldo inicial do fundo comum de reserva, em cêntimos.",
+    300000,
+  ),
+  openingBalanceDate: f("Data do saldo inicial.", "2026-01-01"),
+  createdAt,
+  txCount: f("Número de movimentos.", 412),
+  pendingCount: f("Movimentos por conciliar; não conta os conciliados em parte.", 2),
+  currentBalanceCents: f("Saldo atual, em cêntimos.", 2829720),
+};
+
+export const bankBalances: Shape = {
+  ordinaryCents: f("Dinheiro da conta corrente, em cêntimos.", 1199465),
+  fcrCents: f("Dinheiro do fundo comum de reserva, em cêntimos.", 1630255),
+  totalCents: f("Total, em cêntimos.", 2829720),
+};
+
+export const bankSummary: Shape = {
+  pendingCount: f("Movimentos que não estão conciliados nem postos de parte.", 3),
+  txTotalCents: f("Soma de todos os movimentos, em cêntimos.", 1329720),
+  activityByMonth: list("Entradas e saídas por mês.", {
+    ym: f("Mês.", "2026-03"),
+    label: f("Mês por extenso, abreviado.", "Mar"),
+    inCents: f("Entradas, em cêntimos.", 410000),
+    outCents: f("Saídas, em cêntimos.", 280000),
+  }),
+};
+
+export const bankTransaction: Shape = {
+  id,
+  bankAccountId: f("Conta bancária.", "b2Kq09LmTs"),
+  transactionDate: f("Data do movimento.", "2026-03-26"),
+  valueDate: f("Data valor.", "2026-03-26"),
+  amount: bankAmount,
+  description: bankDescription,
+  balanceAfter: f("Saldo da conta depois do movimento, em cêntimos.", 2829720),
+  status: bankStatus,
+  notes,
+  createdAt,
+};
+
+const settledCharge = (text: string) =>
+  obj(text, {
+    id,
+    code: f("Código visível.", "D0045"),
+    description: f("Descrição em texto livre.", "Elevadores - 03/2026"),
+    chargeType: f("Origem, como em Cobrança ou despesa.", "expense"),
+    unitId: f("Fração, quando é de uma só.", null),
+    supplierId: f("Fornecedor, numa despesa.", "s8Lw02KdPq"),
+    competencePeriod,
+  });
+
+export const settlement: Shape = {
+  id,
+  settlementType: f(
+    "`bank_reconciliation` (movimento do banco que pagou uma cobrança ou despesa), " +
+      "`charge_offset` (crédito de uma fração usado numa cobrança) ou `bank_deposit_credit` " +
+      "(o que sobrou de um pagamento, guardado como crédito da fração).",
+    "bank_reconciliation",
+  ),
+  status: f("`active` ou `reversed` (anulada: não conta).", "active"),
+  amount: f("Valor ligado, em cêntimos.", 53704),
+  settlementDate: f("Data.", "2026-03-26"),
+  unitId: f("Fração, quando a ligação é de uma.", null),
+  bankTransactionId: f("Movimento do banco; vazio no uso de um crédito.", "m5Rt71KcWq"),
+  debitChargeId: f("Cobrança ou despesa paga.", "c4Rt81MnZs"),
+  creditChargeId: f("Crédito usado ou criado; vazio na maioria.", null),
+  debitCharge: settledCharge("Resumo da cobrança ou despesa paga."),
+  creditCharge: settledCharge("Resumo do crédito."),
+  bankTransaction: obj("Resumo do movimento do banco.", {
+    id,
+    transactionDate: f("Data do movimento.", "2026-03-26"),
+    description: bankDescription,
+    amount: bankAmount,
+    status: bankStatus,
+  }),
+  reversedAt: f("Quando foi anulada.", null),
+  reversalReason: f("Motivo da anulação, em texto livre.", null),
+  notes,
+  createdAt,
+};
+
+const unitIdField = f("Fração.", "k3J9xQ2mZa");
+const occupantIdField = f("Pessoa (ocupante).", "o3Fk82LmQa");
+const fileRef: Shape = {
+  id,
+  mimeType: f("Tipo do ficheiro.", "application/pdf"),
+  fileSize: f("Tamanho, em bytes.", 412300),
+  createdAt,
+};
+
+export const receipt: Shape = {
+  id,
+  number: f("Número do recibo.", "2026/0042"),
+  year: f("Ano da numeração.", 2026),
+  sequence: f("Número de ordem no ano.", 42),
+  unitId: unitIdField,
+  bankTransactionId: f("Movimento do banco que foi pago.", "m5Rt71KcWq"),
+  amountCents: f("Valor, em cêntimos.", 6745),
+  issuedAt: f("Data e hora da emissão.", "2026-03-27T09:00:00.000Z"),
+  isVoided: f("`true` se foi anulado.", false),
+  voidedAt: f("Quando foi anulado.", null),
+  voidedReason: f("Motivo da anulação, em texto livre.", null),
+  unitSnapshot: obj("A fração como estava na emissão.", {
+    designation: f("Letra ou nome da fração.", "B"),
+    identifier: f("Localização da fração no prédio.", "1º Esq"),
+    permillage: f("Permilagem.", 52.5),
+    unitType: f("`residential` (habitação) ou `commercial` (comércio).", "residential"),
+  }),
+  recipientsSnapshot: list("A quem foi passado.", {
+    occupantId: occupantIdField,
+    name: hidden("Nome.", "name"),
+    nif: hidden("NIF.", "nif"),
+    email: hidden("Email.", "email"),
+  }),
+  linesSnapshot: list("O que foi pago.", {
+    description: f("Descrição em texto livre.", "Quota - 03/2026"),
+    chargeType: f("Origem, como em Cobrança ou despesa.", "quota"),
+    competencePeriod,
+    amount: f("Valor, em cêntimos.", 6745),
+    fcrAmount: f("Parte do fundo comum de reserva, em cêntimos.", null),
+  }),
+  bankTxSnapshot: obj("O movimento do banco.", {
+    transactionDate: f("Data do movimento.", "2026-03-26"),
+    description: bankDescription,
+    accountName: f("Nome da conta.", "Conta à ordem"),
+    accountKind: f("`bank` (conta bancária) ou `cash` (caixa).", "bank"),
+    ibanMasked: hidden("IBAN.", "iban"),
+  }),
+  emailSentTo: list("Envios por email.", {
+    email: hidden("Email.", "email"),
+    sentAt: f("Quando foi enviado.", "2026-03-27T09:00:05.000Z"),
+    status: f("Resultado do envio.", "sent"),
+  }),
+  createdAt,
+};
+
+export const receiptPending: Shape = {
+  bankTransactionId: f("Movimento do banco.", "m5Rt71KcWq"),
+  bankAccountId: f("Conta bancária.", "b2Kq09LmTs"),
+  unitId: unitIdField,
+  paymentDate: f("Data do pagamento.", "2026-03-26"),
+  bankTxDescription: bankDescription,
+  bankTxAmount: f("Valor do movimento, em cêntimos.", 6745),
+  recipientAmount: f("Valor que o recibo terá, em cêntimos.", 6745),
+  settlementsCount: f("Cobranças que esse pagamento conciliou.", 1),
+};
+
+export const receiptSkipped: Shape = {
+  id,
+  bankTransactionId: f("Movimento do banco.", "m5Rt71KcWq"),
+  bankAccountId: f("Conta bancária.", "b2Kq09LmTs"),
+  unitId: unitIdField,
+  paymentDate: f("Data do pagamento.", "2026-03-26"),
+  bankTxDescription: bankDescription,
+  recipientAmount: f("Valor que o recibo teria, em cêntimos.", 6745),
+  reason: f("Motivo, em texto livre.", "Pago em numerário, recibo em papel."),
+  skippedAt: f("Quando foi dispensado.", "2026-03-27T09:00:00.000Z"),
+  skippedByName: hidden("Quem dispensou.", "name"),
+};
+
+const insuranceKinds = "`active` (em vigor), `expiring_soon` (a vencer), `expired` (vencida), " +
+  "`awaiting_confirmation` (a fração tem de confirmar os dados), `awaiting_approval` (a " +
+  "administração tem de aprovar), `rejected_only` (só recusadas), `superseded` (substituída) ou " +
+  "`never_submitted` (nunca entregue)";
+
+export const insurancePolicy: Shape = {
+  id,
+  unitId: unitIdField,
+  kind: f(`Situação: ${insuranceKinds}.`, "active"),
+  insurer: f("Seguradora.", "Seguros Exemplo"),
+  policyNumber: hidden("Número da apólice.", "name"),
+  validFrom: f("Início da vigência.", "2026-01-01"),
+  validTo: f("Fim da vigência.", "2026-12-31"),
+  coverageAmountCents: f("Capital seguro, em cêntimos.", 15000000),
+  status: f(
+    "`pending_review` (por rever), `active` (aceite), `rejected` (recusada) ou `superseded` " +
+      "(substituída por outra vigência).",
+    "active",
+  ),
+  evidenceSource: f("`unit` (entregue pela fração) ou `admin` (pela administração).", "unit"),
+  adminDocumented: f("`true` se a administração tem o documento.", false),
+  confirmedAt: f("Quando a fração confirmou os dados.", "2026-01-10T10:00:00.000Z"),
+  approvedAt: f("Quando a administração aprovou.", null),
+  rejectedAt: f("Quando foi recusada.", null),
+  rejectedReason: f("Motivo da recusa, em texto livre.", null),
+  presumedAt: f("Quando se presumiu a renovação, sem documento.", null),
+  supersededAt: f("Quando foi substituída.", null),
+  renewedFromId: f("Apólice anterior, numa renovação.", null),
+  createdAt,
+  updatedAt,
+};
+
+export const insuranceUnitStatus: Shape = {
+  unit: obj("A fração.", unitRef),
+  status: obj("Apólice que conta agora.", { kind: f(`Situação: ${insuranceKinds}.`, "active") }),
+  aggregate: f("Situação da fração, com os mesmos valores.", "active"),
+  lastReminderAt: f("Último aviso enviado à fração.", null),
+  lastRenewalEvidenceAt: f("Última prova de renovação.", null),
+  hasOccupantWithEmail: f("`true` se alguém da fração tem email para receber avisos.", true),
+};
+
+export const assembly: Shape = {
+  id,
+  type: f("`ordinary` (ordinária) ou `extraordinary` (extraordinária).", "ordinary"),
+  status: f(
+    "`draft` (rascunho), `scheduled` (marcada), `held` (realizada) ou `cancelled` (cancelada).",
+    "held",
+  ),
+  scheduledAt: f("Data e hora da 1.ª convocatória.", "2026-03-20T18:00:00.000Z"),
+  secondConvocationAt: f("Data e hora da 2.ª convocatória.", "2026-03-20T18:30:00.000Z"),
+  heldAt: f("Quando se realizou.", "2026-03-20T18:30:00.000Z"),
+  location: f("Local.", "Sala do condomínio"),
+  convocationSentAt: f("Quando a convocatória foi enviada.", "2026-03-05T10:00:00.000Z"),
+  convocationRound: f("`first` (1.ª convocatória) ou `second` (2.ª).", "second"),
+  presidentOccupantId: f("Presidente da mesa.", "o3Fk82LmQa"),
+  secretaryOccupantId: f("Secretário.", "o7Hq21NcPz"),
+  minutesNumber: f("Número da ata.", "12"),
+  minutesSignedAt: f("Quando a ata foi assinada.", null),
+  introduction: f("Texto de abertura da ata.", "Reuniram-se os condóminos..."),
+  conclusion: f("Texto de encerramento da ata.", null),
+  notes,
+  createdAt,
+  updatedAt,
+  agendaItems: list("Ordem de trabalhos.", {
+    id,
+    sequence: f("Número do ponto.", 1),
+    subject: f("Assunto.", "Aprovação das contas de 2025"),
+    description: f("Descrição em texto livre.", null),
+    itemType: f("Tipo de ponto, em texto livre.", "approve_budget"),
+    votesInFavor: f("Permilagem a favor.", 820.5),
+    votesAgainst: f("Permilagem contra.", 0),
+    votesAbstain: f("Permilagem que se absteve.", 52.5),
+    approved: f("`true` se foi aprovado; vazio se não houve votação.", true),
+    notes,
+    voteNote: f("Nota sobre a votação, em texto livre.", null),
+  }),
+  attendeeSummary: obj("Presenças e quórum.", {
+    count: f("Frações presentes ou representadas.", 30),
+    totalPermillage: f("Permilagem presente.", 640.25),
+    totalBuildingPermillage: f("Permilagem do prédio.", 1000),
+    convocationRound: f("`first` ou `second`.", "second"),
+    hasQuorum: f("`true` se havia quórum.", true),
+    reason: f("Porquê, em texto.", "Mais de 1/4 do capital na 2.ª convocatória."),
+    requiredPermillage: f("Permilagem exigida.", 250),
+  }),
+  presidentOccupant: obj("Presidente da mesa.", { id, name: hidden("Nome.", "name") }),
+  secretaryOccupant: obj("Secretário.", { id, name: hidden("Nome.", "name") }),
+};
+
+export const assemblyAttendee: Shape = {
+  id,
+  unitId: unitIdField,
+  occupantId: occupantIdField,
+  convocationRound: f("`first` ou `second`.", "second"),
+  permillageAtMeeting: f("Permilagem da fração na reunião, em texto.", "21.7100"),
+  isProxy: f("`true` se se fez representar.", false),
+  proxyHolderOccupantId: f("Ocupante que a representou.", null),
+  proxyHolderExternalName: hidden("Representante de fora do prédio.", "name"),
+  arrivedAt: f("Hora de chegada.", null),
+  leftAt: f("Hora de saída.", null),
+  notes,
+};
+
+export const assemblyFile: Shape = fileRef;
+
+export const document: Shape = {
+  id,
+  title: f("Título.", "Regulamento do condomínio"),
+  description: f("Descrição em texto livre.", null),
+  category: f(
+    "`minutes` (ata), `regulation` (regulamento), `contract` (contrato), `budget` (orçamento), " +
+      "`insurance` (seguro), `plant` (planta) ou `other` (outro).",
+    "regulation",
+  ),
+  isPublic: f("`true` se os condóminos o veem no portal.", true),
+  publishedAt: f("Data do documento.", null),
+  createdAt,
+  updatedAt,
+  attachments: list("Ficheiros, sem o nome nem o conteúdo.", fileRef),
+};
+
+export const overdueUnits: Shape = {
+  reconciledThroughDate: f("Até que dia o banco está conciliado.", "2026-03-31"),
+  guard: obj("Se já se podem enviar lembretes.", {
+    ok: f("`true` se a conciliação está em dia.", true),
+    reason: f("Porque não: `never_reconciled` ou `stale` (conciliação atrasada).", "stale"),
+  }),
+  units: list("Frações com valores em atraso.", {
+    unitId: unitIdField,
+    unitLabel: f("Fração, por extenso.", "Bloco 2 - 6º D"),
+    totalOwedCents: f("Total em dívida, em cêntimos.", 32000),
+    overdueBeyondThresholdCents: f(
+      "Parte vencida acima do limite do lembrete, em cêntimos.",
+      25000,
+    ),
+    creditCents: f("Crédito da fração, em cêntimos.", 0),
+    oldestOverdueDueDate: f("Data limite mais antiga por pagar.", "2026-01-15"),
+    lastReminderAt: f("Último lembrete enviado.", null),
+    inCooldown: f("`true` se já recebeu um lembrete há pouco.", false),
+    cooldownUntil: f("Até quando não se envia outro.", null),
+    hasActivePlan: f("Tem um plano de pagamento em vigor.", false),
+  }),
+};
+
+export const fcrTransfer: Shape = {
+  id,
+  direction: f(
+    "`to_fcr` (para o fundo comum de reserva) ou `to_ordinary` (para a conta corrente).",
+    "to_fcr",
+  ),
+  amountCents: f("Valor, em cêntimos.", 50000),
+  transferDate: f("Data.", "2026-03-31"),
+  reason: f("Motivo, em texto livre.", "Reforço aprovado em assembleia."),
+  budgetId: f("Orçamento a que pertence.", null),
+  createdAt,
+};
+
+export const paymentPlan: Shape = {
+  id,
+  unitId: unitIdField,
+  status: f(
+    "`active` (em vigor), `completed` (cumprido), `broken` (não cumprido) ou `cancelled`.",
+    "active",
+  ),
+  notes: f("Nota partilhada com a fração.", "Pagamento de 50 € por mês."),
+  internalNotes: f("Nota só da administração.", null),
+  endDate: f("Data prevista para acabar.", "2026-12-31"),
+  endedAt: f("Quando acabou.", null),
+  createdAt,
+  updatedAt,
+};
+
+export const occupant: Shape = {
+  id,
+  name: hidden("Nome.", "name"),
+  email: hidden("Email.", "email"),
+  phone: hidden("Telefone.", "phone"),
+  nif: hidden("NIF.", "nif"),
+  personType: f("`singular` (pessoa) ou `collective` (empresa).", "singular"),
+  isActive,
+  receiveReceiptEmails: f("`true` se recebe os recibos por email.", true),
+  createdAt,
+  updatedAt,
+};
+
+export const unitOccupant: Shape = {
+  id,
+  unitId: unitIdField,
+  occupantId: occupantIdField,
+  relationshipType: f(
+    "`owner` (proprietário), `tenant` (inquilino) ou `resident` (outro residente).",
+    "owner",
+  ),
+  startDate: f("Início da ligação à fração.", "2020-01-01"),
+  endDate: f("Fim da ligação; vazio se ainda vale.", null),
+  createdAt,
 };

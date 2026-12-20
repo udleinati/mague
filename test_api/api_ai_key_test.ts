@@ -8,7 +8,7 @@ import { randomBytes } from "node:crypto";
 import { crc32, deflateSync } from "node:zlib";
 import { apiV1 } from "$api/modules/router.ts";
 import { bodyExample } from "$api/libs/api_key/docs.ts";
-import { API_KEY_BASE_PATH, API_KEY_ROUTES, ENTITIES } from "$api/libs/api_key/routes.ts";
+import { API_KEY_BASE_PATH, API_KEY_ROUTES, responseShape } from "$api/libs/api_key/routes.ts";
 import type { Shape } from "$api/libs/api_key/shapes.ts";
 import { loginAs, loginAsSuper } from "./_helpers/auth.ts";
 import { deleteTestUser, seedTestUser, sqlExec } from "./_helpers/db.ts";
@@ -187,6 +187,111 @@ async function seedTenant(label: string, text: string): Promise<Tenant> {
     note: `Adiantado por ${PERSON.name.toUpperCase()}, NIF 298 765 432, ${PERSON.email}`,
   });
   await post(`/charges/${ids.chargeId}/attachments`, fileForm());
+  ids.bankAccountId = await post("/bank-accounts", {
+    bankName: `Banco ${text}`,
+    iban: "PT50000201231234567890154",
+    accountName: `Conta ${text}`,
+    accountHolder: PERSON.name,
+  });
+  // No extrato vem o nome e o NIF de quem paga: é o que a máscara do banco tem de apanhar.
+  ids.id = await post("/bank_transactions", {
+    bankAccountId: ids.bankAccountId,
+    transactionDate: "2026-03-05",
+    amount: -1000,
+    description:
+      `TRF SEPA+ IMEDIATA P/ FORNECEDOR ${text.toUpperCase()} DE ${PERSON.name.toUpperCase()} ${PERSON.nif}`,
+    notes: `Conferido por ${PERSON.name}`,
+  });
+  await post("/settlements", {
+    settlementType: "bank_reconciliation",
+    debitChargeId: ids.chargeId,
+    bankTransactionId: ids.id,
+    amount: 1000,
+    settlementDate: "2026-03-05",
+    notes: `Pago a ${SUPPLIER_CONTACT}`,
+  });
+  ids.occupantId = occupantId;
+  ids.unitOccupantId = await sqlExec(
+    `SELECT id FROM core.unit_occupant WHERE occupant_id = '${occupantId}'`,
+  );
+  // Três pagamentos da quota: um com recibo, um por emitir e um dispensado.
+  const quota = await post("/charges", {
+    kind: "receivable",
+    unitId: ids.unitId,
+    chargeType: "quota",
+    description: `Quota ${text}`,
+    issueDate: "2026-03-01",
+    competencePeriod: "2026-03-01",
+    amountCents: 3000,
+  });
+  const deposits: string[] = [];
+  for (const day of ["10", "11", "12"]) {
+    const deposit = await post("/bank_transactions", {
+      bankAccountId: ids.bankAccountId,
+      transactionDate: `2026-03-${day}`,
+      amount: 1000,
+      description: `TRF SEPA DE ${PERSON.name.toUpperCase()}`,
+    });
+    await post("/settlements", {
+      settlementType: "bank_reconciliation",
+      debitChargeId: quota,
+      bankTransactionId: deposit,
+      amount: 1000,
+      settlementDate: `2026-03-${day}`,
+    });
+    deposits.push(deposit);
+  }
+  const emitted = await call("POST", condo(cid, "/receipts"), session, {
+    bankTransactionId: deposits[0],
+    unitId: ids.unitId,
+  });
+  assert(emitted.status < 300, `/receipts: ${emitted.status} ${emitted.text}`);
+  ids.receiptId = emitted.body.data.receiptId;
+  const skipped = await call("POST", condo(cid, "/receipts/skip"), session, {
+    bankTransactionId: deposits[2],
+    unitId: ids.unitId,
+    reason: `Recibo em papel para ${PERSON.name}`,
+  });
+  assert(skipped.status < 300, `/receipts/skip: ${skipped.status} ${skipped.text}`);
+  const policy = fileForm();
+  policy.set("validFrom", "2026-01-01");
+  policy.set("validTo", "2026-12-31");
+  ids.policyId = await post(`/units/${ids.unitId}/insurance`, policy);
+  ids.assemblyId = await post("/assemblies", {
+    type: "ordinary",
+    scheduledAt: "2026-03-20T18:00:00Z",
+    location: `Sala ${text}`,
+    notes: `Convocar ${PERSON.name}`,
+  });
+  const scheduled = await call("PATCH", condo(cid, `/assemblies/${ids.assemblyId}`), session, {
+    status: "scheduled",
+  });
+  assert(scheduled.status < 300, `marcar a assembleia: ${scheduled.status} ${scheduled.text}`);
+  await post(`/assemblies/${ids.assemblyId}/attendees`, {
+    unitId: ids.unitId,
+    occupantId,
+    permillageAtMeeting: 1000,
+    isProxy: true,
+    proxyHolderExternalName: SUPPLIER_CONTACT,
+  });
+  await post(`/assemblies/${ids.assemblyId}/attachments`, fileForm());
+  ids.documentId = await post("/documents", {
+    title: `Documento ${text}`,
+    description: `Entregue por ${PERSON.name}`,
+    category: "other",
+  });
+  await post(`/documents/${ids.documentId}/attachments`, fileForm());
+  await post(`/units/${ids.unitId}/payment-plans`, {
+    notes: "50 euros por mês",
+    internalNotes: `Combinado com ${PERSON.name}`,
+    endDate: "2026-12-31",
+  });
+  await post("/fcr-transfers", {
+    direction: "to_fcr",
+    amountCents: 100,
+    date: "2026-03-10",
+    reason: `Reforço pedido por ${PERSON.name}`,
+  });
   await post("/recurring_templates", {
     kind: "payable",
     description: `Contrato ${text}`,
@@ -296,7 +401,12 @@ describe("API key para IA", () => {
         assert(rawKeys.includes(key), `${at}.${key} documentado mas a API não o devolve`);
         const value = (raw as Record<string, unknown>)[key];
         const sent = (out as Record<string, unknown>)[key];
-        if (field.masked) assertEquals(sent, value === null ? null : "***", `${at}.${key}`);
+        if (field.masked) {
+          const masked = value === null
+            ? sent === null
+            : String(sent).includes("***") && sent !== value;
+          assert(masked, `${at}.${key}: ${sent}`);
+        }
         if (field.of) compare(value, sent, field.of, `${at}.${key}`);
       }
     };
@@ -305,7 +415,7 @@ describe("API key para IA", () => {
       const viaKey = await call("GET", path, bearer(read.key));
       assertEquals(viaKey.status, 200, `${r.path}: ${viaKey.text}`);
       const viaSession = await call("GET", path, a.session);
-      compare(viaSession.body.data, viaKey.body.data, ENTITIES[r.returns], r.path);
+      compare(viaSession.body.data, viaKey.body.data, responseShape(r), r.path);
       const lower = viaKey.text.toLowerCase();
       const personal = [
         ...Object.values(PERSON),
@@ -322,7 +432,65 @@ describe("API key para IA", () => {
       assert(!viaKey.text.includes(MARK_B), `${r.path} mostra dados do outro condomínio`);
     }
     const charge = await call("GET", condo(a.cid, `/charges/${a.ids.chargeId}`), bearer(read.key));
-    assertEquals(charge.body.data.note, "Adiantado por ***, NIF ***, ***");
+    assertEquals(
+      charge.body.data.note,
+      "Adiantado por Z***A T***S Q***A, NIF 2***32, z***a@e***.pt",
+    );
+  });
+
+  // A máscara protege o que vai para a empresa da IA; quem entra no painel vê tudo.
+  it("só a key recebe os dados mascarados: com sessão saem inteiros", async () => {
+    const unit = condo(a.cid, `/units/${a.ids.unitId}`);
+    const occupant = (r: { body: { data: { occupants: { occupant: unknown }[] } } }) =>
+      r.body.data.occupants[0].occupant as Record<string, string>;
+    const viaKey = occupant(await call("GET", unit, bearer(read.key)));
+    assertEquals({ ...viaKey, id: "" }, {
+      id: "",
+      name: "Z***a T***s Q***a",
+      email: "z***a@e***.pt",
+      phone: "***",
+      nif: "2***32",
+    });
+    const viaSession = occupant(await call("GET", unit, a.session));
+    for (const [key, value] of Object.entries(PERSON)) assertEquals(viaSession[key], value, key);
+    const charge = await call("GET", condo(a.cid, `/charges/${a.ids.chargeId}`), a.session);
+    assertStringIncludes(charge.body.data.note, `${PERSON.name.toUpperCase()}, NIF 298 765 432`);
+  });
+
+  it("banco: o movimento diz o que pagou, e os nomes de quem paga vêm mascarados", async () => {
+    const tx = await call("GET", condo(a.cid, `/bank_transactions/${a.ids.id}`), bearer(read.key));
+    const masked = "TRF SEPA+ IMEDIATA P/ FORNECEDOR DO A DE Z***A T***S Q***A 2***2";
+    assertEquals([tx.body.data.description, tx.body.data.notes], [
+      masked,
+      "Conferido por Z***a T***s Q***a",
+    ]);
+    const paid = await call(
+      "GET",
+      condo(a.cid, `/settlements?bankTransactionId=${a.ids.id}`),
+      bearer(read.key),
+    );
+    type Link = {
+      amount: number;
+      status: string;
+      notes: string;
+      debitCharge: { id: string };
+      bankTransaction: { description: string };
+    };
+    assertEquals(
+      paid.body.data.map((l: Link) => [l.debitCharge.id, l.amount, l.status, l.notes]),
+      [[a.ids.chargeId, 1000, "active", "Pago a A***o T***s B***o"]],
+    );
+    assertEquals(paid.body.data[0].bankTransaction.description, masked);
+    const [account] =
+      (await call("GET", condo(a.cid, "/bank-accounts/with-stats"), bearer(read.key)))
+        .body.data;
+    assertEquals([account.iban, account.accountHolder], ["PT50***0154", "Z***a T***s Q***a"]);
+    // Com sessão sai tudo inteiro, como no painel.
+    const viaSession = await call("GET", condo(a.cid, `/bank_transactions/${a.ids.id}`), a.session);
+    assertStringIncludes(
+      viaSession.body.data.description,
+      `${PERSON.name.toUpperCase()} 298765432`,
+    );
   });
 
   it("outro condomínio: 404 igual ao de um que não existe, em todas as rotas abertas", async () => {
