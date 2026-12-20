@@ -754,11 +754,8 @@ describe("API key para IA", () => {
     });
     assertEquals(created.status, 201, created.text);
     const { id, name, legalName, nif } = created.body.data;
-    assertEquals({ name, legalName, nif }, {
-      name: "Jardins do Vale",
-      legalName: "***",
-      nif: "***",
-    });
+    assertEquals([name, nif], ["Jardins do Vale", "5***31"]);
+    assert(legalName.includes("***") && !legalName.includes("Jardins"), legalName);
     const saved = await sqlExec(
       `SELECT nif || ' ' || (created_by->>'api_key_id') FROM core.supplier WHERE id = '${id}'`,
     );

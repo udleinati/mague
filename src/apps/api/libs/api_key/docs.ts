@@ -185,7 +185,7 @@ administrador, consultas e registas dados **de um só condomínio**.
   1. Lê na fatura o fornecedor, o NIF dele, o número, as datas e o total com IVA. Se um valor não
      se lê bem, ou se a fatura não diz o cliente ou diz outro, pergunta: não adivinhes.
   2. \`GET /suppliers\` para o \`supplierId\` e a rubrica habitual (\`accountId\`). O NIF vem
-     mascarado: procura pelo nome comercial. Se não existe, propõe criá-lo com
+     mascarado em parte: procura pelo nome comercial e compara o que se vê do NIF. Se não existe, propõe criá-lo com
      \`POST /suppliers\`. Se o NIF já for de outro, a resposta traz o id desse: diz à pessoa o nome
      dele e volta ao passo 3 com esse fornecedor. Para outra rubrica, \`GET /chart_of_accounts\`, e
      escolhe a mais específica.
