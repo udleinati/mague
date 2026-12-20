@@ -84,7 +84,8 @@ export const charge: Shape = {
   scope: f("`unit` (de uma fração) ou `condominium` (de todo o prédio).", "condominium"),
   chargeType: f(
     "Origem, em texto livre. Comuns: `quota`, `extraordinary_quota` (quota extra), " +
-      "`refacturation` (despesa passada a uma fração), `expense` (despesa).",
+      "`refacturation` (despesa passada a uma fração), `supplier_service` (despesa com " +
+      "fornecedor), `expense` (despesa sem fornecedor).",
     "expense",
   ),
   status: chargeStatus,

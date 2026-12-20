@@ -145,6 +145,14 @@ const expenseBody: Params = {
   note: p("Nota interna: os condóminos não a veem.", "Fatura em papel no arquivo."),
 };
 
+const supplierBody: Params = {
+  name: req("Nome comercial, como se lê na fatura.", "Canalizações Exemplo"),
+  legalName: p("Nome legal, como vem na fatura.", "Canalizações Exemplo, Unipessoal Lda"),
+  nif: p("NIF do fornecedor, como vem na fatura.", "509000019"),
+  accountId: p("Rubrica habitual das despesas deste fornecedor.", "a7Tn51RvBc"),
+  notes: p("Notas internas.", "Criado a partir da fatura FR 2026/31."),
+};
+
 const draftOnly = "Só funciona em orçamentos em rascunho (`draft`).";
 
 export const API_KEY_ROUTES: ApiKeyRoute[] = [
@@ -222,9 +230,10 @@ export const API_KEY_ROUTES: ApiKeyRoute[] = [
     path: "/charges/:chargeId/attachments",
     title: "Anexar a fatura",
     when: "Para guardar a foto ou o PDF na despesa. Um ficheiro por pedido.",
-    limits:
-      `JPEG, PNG, WEBP, HEIC ou PDF, até ${env.upload.maxFileSizeMb} MB. As fotos JPEG e PNG ` +
-      "grandes são reduzidas e guardadas em JPEG: não precisas de as tratar antes.",
+    limits: `JPEG, PNG, WEBP, HEIC ou PDF, até ${env.upload.maxFileSizeMb} MB tal como o envias. ` +
+      "Abaixo disso, as fotos JPEG e PNG grandes são reduzidas e guardadas em JPEG: não " +
+      "precisas de as tratar. Acima, converte-o para JPEG antes ou pede à pessoa que o anexe " +
+      "na aplicação.",
     body: { file: req("O ficheiro, com o seu tipo.", "fatura.jpg") },
     upload: true,
     returns: "Anexo",
@@ -237,6 +246,27 @@ export const API_KEY_ROUTES: ApiKeyRoute[] = [
     limits: "NIF, nome legal e contactos vêm mascarados.",
     returns: "Fornecedor",
     list: true,
+  },
+  {
+    method: "GET",
+    path: "/suppliers/:supplierId",
+    title: "Ver um fornecedor",
+    when: "Quando já tens o id, por exemplo para confirmar o que criaste.",
+    limits: "NIF, nome legal e contactos vêm mascarados.",
+    returns: "Fornecedor",
+  },
+  {
+    method: "POST",
+    path: "/suppliers",
+    title: "Criar um fornecedor",
+    when: "Quando a fatura é de um fornecedor que ainda não existe. Procura-o antes em " +
+      "`GET /suppliers`, pelo nome comercial.",
+    limits: "Se o NIF já for de outro fornecedor do condomínio, a resposta é 409 " +
+      "`SUPPLIER_EXISTS`, com o id dele na mensagem: usa esse, mas mostra-o à pessoa antes de " +
+      "continuar, porque o nome pode ser outro. Uma key não altera fornecedores " +
+      "nem lhes grava contactos.",
+    body: supplierBody,
+    returns: "Fornecedor",
   },
   {
     method: "GET",

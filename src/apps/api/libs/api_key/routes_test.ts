@@ -10,6 +10,7 @@ import { chargeCreateSchema } from "$api/libs/model/charge.ts";
 import { inspectionCreateSchema, inspectionUpdateSchema } from "$api/libs/model/inspection.ts";
 import { pathologyCreateSchema, pathologyUpdateSchema } from "$api/libs/model/pathology.ts";
 import { ticketCreateSchema, ticketUpdateSchema } from "$api/libs/model/ticket.ts";
+import { supplierCreateSchema } from "$api/libs/model/supplier.ts";
 import { bodyExample, renderApiKeyDocs } from "./docs.ts";
 import { API_KEY_ROUTES, CATEGORY_TEXTS, ENTITIES } from "./routes.ts";
 import type { Shape } from "./shapes.ts";
@@ -18,6 +19,7 @@ const BODY_SCHEMAS: Record<string, ZodType> = {
   "POST /charges": chargeCreateSchema,
   // Recebe um ficheiro: não há schema JSON, só o nome do campo.
   "POST /charges/:chargeId/attachments": z.object({ file: z.string() }),
+  "POST /suppliers": supplierCreateSchema,
   "POST /tickets": ticketCreateSchema,
   "PATCH /tickets/:ticketId": ticketUpdateSchema,
   "POST /pathologies": pathologyCreateSchema,
@@ -64,6 +66,19 @@ Deno.test("uma key só cria despesas do condomínio", () => {
   const { body } = API_KEY_ROUTES.find((r) => r.method === "POST" && r.path === "/charges")!;
   assertEquals([body!.kind.example, body!.kind.fixed], ["payable", true]);
   for (const field of ["unitId", "nature", "chargeType"]) assert(!(field in body!), field);
+});
+
+// Os contactos são de uma pessoa; um fornecedor já criado corrige-se na aplicação.
+Deno.test("uma key cria fornecedores sem contactos e não os altera", () => {
+  const own = API_KEY_ROUTES.filter((r) => r.path.startsWith("/suppliers") && r.method !== "GET");
+  assertEquals(own.map((r) => r.method), ["POST"]);
+  assertEquals(Object.keys(own[0].body!).sort(), [
+    "accountId",
+    "legalName",
+    "name",
+    "nif",
+    "notes",
+  ]);
 });
 
 Deno.test("os campos e exemplos documentados são os que a API aceita", () => {

@@ -167,17 +167,22 @@ administrador, consultas e registas dados **de um só condomínio**.
   \`GET /charges?kind=payable&supplierId=...&year=...\`. Ignora as \`cancelled\`.
 - **Estamos dentro do orçamento?** \`GET /reports/budget-execution?year=...\` e vê \`varianceCents\`.
 - **Registar uma conta a pagar a partir de uma foto ou PDF**:
-  1. Lê na fatura o fornecedor, o número, as datas e o total com IVA. Se um valor não se lê bem,
-     pergunta: não adivinhes.
-  2. \`GET /suppliers\` para o \`supplierId\` e a rubrica habitual (\`accountId\`). Se o fornecedor não
-     existe, uma key não o pode criar: diz à pessoa, que o cria na aplicação, ou segue sem ele. Para
-     outra rubrica, \`GET /chart_of_accounts\`.
-  3. **Confirma que ainda não existe**: \`GET /charges?kind=payable&supplierId=...&year=...\`. Procura
-     o mesmo \`invoiceNumber\`, ou o mesmo mês e valor: os lançamentos recorrentes criam despesas
-     sozinhos. Se já existe, não cries outra; propõe anexar a foto a essa.
-  4. Mostra os dados e espera pelo "ok".
-  5. \`POST /charges\`, e com o \`id\` que vier \`POST /charges/{chargeId}/attachments\`. Se só o anexo
-     falhar, repete só o anexo.
+  1. Lê na fatura o fornecedor, o NIF dele, o número, as datas e o total com IVA. Se um valor não
+     se lê bem, ou se a fatura não diz o cliente ou diz outro, pergunta: não adivinhes.
+  2. \`GET /suppliers\` para o \`supplierId\` e a rubrica habitual (\`accountId\`). O NIF vem
+     mascarado: procura pelo nome comercial. Se não existe, propõe criá-lo com
+     \`POST /suppliers\`. Se o NIF já for de outro, a resposta traz o id desse: diz à pessoa o nome
+     dele e volta ao passo 3 com esse fornecedor. Para outra rubrica, \`GET /chart_of_accounts\`, e
+     escolhe a mais específica.
+  3. **Confirma que ainda não existe**: \`GET /charges?kind=payable&supplierId=...&year=...\`, ou sem
+     \`supplierId\` se o fornecedor ainda não existe. Procura o mesmo \`invoiceNumber\`, ou o mesmo
+     mês e valor: os lançamentos recorrentes (\`GET /recurring_templates\`) criam despesas sozinhos,
+     e um pode ainda ir criar a deste mês.
+     Se já existe, não cries outra; propõe anexar a foto a essa. Se o número, as datas ou o valor
+     dela diferem da fatura, diz à pessoa o que corrigir na aplicação.
+  4. Mostra tudo o que vais criar (fornecedor, despesa e anexo) e espera pelo "ok".
+  5. \`POST /suppliers\` se for preciso, \`POST /charges\`, e com o \`id\` que vier
+     \`POST /charges/{chargeId}/attachments\`. Se só o anexo falhar, repete só o anexo.
 - **Que inspeções estão a vencer?** \`GET /inspections?status=due_soon\` e depois
   \`?status=expired\`.
 - **Preparar o orçamento do próximo ano**: \`GET /reports/budget-execution\` para o gasto deste ano;
@@ -200,7 +205,9 @@ ${json({ error: { code: "INVALID_API_KEY", message: "Key inválida." } })}
   a keys.
 - **404** \`NOT_FOUND\`: não existe neste condomínio.
 - **409**: choca com o estado atual (por exemplo, alterar um orçamento já aprovado).
-- **413** \`FILE_TOO_LARGE\`: o ficheiro passa o limite.
+  \`SUPPLIER_EXISTS\`: já há um fornecedor com esse NIF; a mensagem traz o id dele.
+- **413** \`FILE_TOO_LARGE\`: o ficheiro passa o limite. Repetir dá o mesmo erro: converte-o para
+  JPEG ou pede à pessoa que o anexe na aplicação.
 - **415**: falta \`Content-Type: application/json\`, ou o tipo do ficheiro não é aceite.
 - **422**: os dados não fazem sentido juntos.
 - **429** \`RATE_LIMITED\`: demasiadas chamadas. Espera os segundos do cabeçalho \`Retry-After\`.
