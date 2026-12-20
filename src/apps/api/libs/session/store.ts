@@ -59,6 +59,23 @@ export async function deleteSession(id: string): Promise<void> {
   await valkey().del(KEY(id));
 }
 
+/** A password mudou depois de a sessão nascer: quem a roubou não pode continuar lá dentro. */
+export const predatesPasswordChange = (
+  session: Pick<SessionData, "createdAt">,
+  user: { passwordChangedAt: Date | null },
+): boolean =>
+  user.passwordChangedAt !== null && new Date(session.createdAt) < user.passwordChangedAt;
+
+/** Mantém a sessão que mudou a password: passa a contar como criada nesse momento. */
+export async function keepSessionAfterPasswordChange(
+  session: SessionData,
+  changedAt: Date,
+): Promise<void> {
+  const data: SessionData = { ...session, createdAt: changedAt.toISOString() };
+  // XX: um logout entretanto não a faz renascer.
+  await valkey().set(KEY(session.id), JSON.stringify(data), "KEEPTTL", "XX");
+}
+
 // Renova o TTL (sliding window, ADR 0020). Não toca no `expiresAt` do JSON,
 // que reflete a expiração original do login (informativo); o TTL real é o do
 // Valkey.

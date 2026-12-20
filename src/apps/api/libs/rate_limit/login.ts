@@ -8,6 +8,8 @@
 // um atacante remoto tranca a vítima da própria conta (DoS por password errada).
 
 import Valkey from "npm:iovalkey@0.3.3";
+import { STATUS_CODE } from "@std/http";
+import { AppError } from "$api/libs/error/app_error.ts";
 import { env } from "$config/env.ts";
 
 const MAX_PER_IDENTIFIER_IP = env.loginRateLimit.maxPerIdentifierIp;
@@ -37,9 +39,9 @@ export interface RateLimitResult {
   reason?: "identifier_ip" | "ip_global";
 }
 
-// Verifica bloqueio sem incrementar (chamar antes de autenticar). `blocked`
+// Verifica bloqueio sem incrementar. `blocked`
 // se qualquer dimensão (identifier+ip ou ip global) atingiu o limite.
-export async function checkLoginRateLimit(
+async function checkLoginRateLimit(
   identifier: string,
   ip: string | null | undefined,
 ): Promise<RateLimitResult> {
@@ -102,17 +104,41 @@ export async function recordFailedAttempt(
   return { idIpAttempts, ipAttempts };
 }
 
-// Login OK: limpa só o counter (identifier, ip). O global por IP NÃO se limpa
-// (só decai por timeout), senão um atacante recuperava o budget gasto a sondar
-// contas alheias entrando na própria.
+/**
+ * Gasta uma tentativa ANTES de comparar a password: contada só depois de falhar, pedidos
+ * em paralelo passavam todos na verificação. Se acertar, `clearLoginAttempts` devolve-a.
+ */
+export async function takeLoginAttempt(
+  identifier: string,
+  ip: string | null | undefined,
+): Promise<RateLimitResult> {
+  const before = await checkLoginRateLimit(identifier, ip);
+  if (before.blocked) return before;
+  const { idIpAttempts, ipAttempts } = await recordFailedAttempt(identifier, ip);
+  if (idIpAttempts <= MAX_PER_IDENTIFIER_IP && ipAttempts <= MAX_PER_IP_GLOBAL) return before;
+  return { ...await checkLoginRateLimit(identifier, ip), blocked: true };
+}
+
+// Password certa: limpa o counter (identifier, ip) e devolve a tentativa ao global por
+// IP. O resto do global NÃO se limpa (só decai por timeout), senão um atacante recuperava
+// o budget gasto a sondar contas alheias entrando na própria.
 export async function clearLoginAttempts(
   identifier: string,
   ip: string | null | undefined,
 ): Promise<void> {
   if (!identifier) return;
   const ipKey = (ip ?? FALLBACK_IP).slice(0, 64);
-  await valkey().del(KEY_IDENT_IP(identifier, ipKey));
+  await Promise.all([
+    valkey().del(KEY_IDENT_IP(identifier, ipKey)),
+    valkey().decr(KEY_IP(ipKey)),
+  ]);
 }
 
-export const RATE_LIMIT_MAX = MAX_PER_IDENTIFIER_IP;
-export const RATE_LIMIT_WINDOW_SECONDS = WINDOW_SECONDS;
+export function tooManyAttempts({ retryAfterSeconds }: RateLimitResult): AppError {
+  const minutes = Math.max(1, Math.ceil(retryAfterSeconds / 60));
+  return new AppError({
+    message: `Demasiadas tentativas. Aguarda ${minutes} min.`,
+    statusCode: STATUS_CODE.TooManyRequests,
+    code: "RATE_LIMITED",
+  });
+}

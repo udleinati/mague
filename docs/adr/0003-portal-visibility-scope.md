@@ -28,6 +28,7 @@ Cada recurso com regra de visibilidade tem um `_query.ts` no seu módulo admin, 
 | Documento  | `admin/document/_query.ts`  | `is_public = true`                                    |
 | Assembleia | `admin/assembly/_query.ts`  | `status` em `ASSEMBLY_PUBLIC_STATUSES` (sem `draft`)  |
 | Patologia  | `admin/pathology/_query.ts` | `status` em `PATHOLOGY_PUBLIC_STATUSES` (sem `draft`) |
+| Orçamento  | `admin/budget/_query.ts`    | `status = 'approved'`, também no mapa de quotas       |
 
 Regras:
 
@@ -87,8 +88,8 @@ patologias (`portal/pathology_attachments.ts`, `serve`).
 5. Anexos: configuração própria da factory em `portal/<recurso>_attachments.ts`, com
    `ownershipQuery` que aplica a regra, exportando só leitura.
 
-Recursos sem regra de visibilidade (orçamentos, contas bancárias) reutilizam o handler admin tal
-como está, via `portal/wrappers.ts`.
+Recursos sem regra de visibilidade (contas bancárias) reutilizam o handler admin tal como está, via
+`portal/wrappers.ts`.
 
 ## Consequências
 
@@ -129,7 +130,8 @@ como está, via `portal/wrappers.ts`.
 
 - Builders: [`document/_query.ts`](../../src/apps/api/modules/admin/document/_query.ts),
   [`assembly/_query.ts`](../../src/apps/api/modules/admin/assembly/_query.ts),
-  [`pathology/_query.ts`](../../src/apps/api/modules/admin/pathology/_query.ts), cada um com o seu
+  [`pathology/_query.ts`](../../src/apps/api/modules/admin/pathology/_query.ts),
+  [`budget/_query.ts`](../../src/apps/api/modules/admin/budget/_query.ts), cada um com o seu
   `_query_test.ts`.
 - Factory: [`attachments/manager.ts`](../../src/apps/api/libs/attachments/manager.ts) e
   `manager_test.ts` ("manager.serve - ownership null → 404").
@@ -138,7 +140,7 @@ como está, via `portal/wrappers.ts`.
   [`portal/assembly_attachments.ts`](../../src/apps/api/modules/portal/assembly_attachments.ts),
   [`portal/pathology_attachments.ts`](../../src/apps/api/modules/portal/pathology_attachments.ts),
   [`portal/wrappers.ts`](../../src/apps/api/modules/portal/wrappers.ts).
-- Testes E2E: `test_api/api_portal_document_test.ts`,
+- Testes E2E: `test_api/api_portal_document_test.ts`, `test_api/api_portal_budget_test.ts`,
   `test_api/api_admin_document_attachments_test.ts`, `test_api/api_actor_leak_guard_test.ts` (anexos
   de assembleia em `draft`).
 - [ADR 0006](./0006-polymorphic-attachment-table.md) - tabela polimórfica de anexos.
