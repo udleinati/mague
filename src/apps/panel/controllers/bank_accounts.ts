@@ -4,15 +4,17 @@ import { parseFormBool, parseFormString } from "$panel/libs/form_parsing.ts";
 import { client } from "$panel/client.ts";
 
 export async function listBankAccounts() {
-  const [accountsWithStatsResult, balancesResult, fcrTransfersResult] = await Promise.all([
-    // Uma query com GROUP BY: cada conta já vem com txCount/pendingCount/balance.
-    client.admin.listBankAccountsWithStats(),
-    // Saldo ord/FCR do ledger - agregado por condomínio (não por conta), p/ KPI cards.
-    client.admin.getBankAccountsBalances().catch(() => ({
-      data: { ordinaryCents: 0, fcrCents: 0, totalCents: 0 },
-    })),
-    client.admin.listFcrTransfers().catch(() => ({ data: [] })),
-  ]);
+  const [accountsWithStatsResult, balancesResult, fcrTransfersResult, budgetsResult] = await Promise
+    .all([
+      // Uma query com GROUP BY: cada conta já vem com txCount/pendingCount/balance.
+      client.admin.listBankAccountsWithStats(),
+      // Saldo ord/FCR do ledger - agregado por condomínio (não por conta), p/ KPI cards.
+      client.admin.getBankAccountsBalances().catch(() => ({
+        data: { ordinaryCents: 0, fcrCents: 0, totalCents: 0 },
+      })),
+      client.admin.listFcrTransfers().catch(() => ({ data: [] })),
+      client.admin.listBudgets().catch(() => ({ data: [] })),
+    ]);
 
   // Mapeia camelCase → snake_case esperado pelos templates existentes.
   const accounts = accountsWithStatsResult.data.map((a) => ({
@@ -39,6 +41,14 @@ export async function listBankAccounts() {
     section: "bank_accounts",
     accounts,
     fcrTransfers: fcrTransfersResult.data,
+    // Orçamentos que uma saída do FCR pode reforçar. A descrição distingue obras do mesmo ano.
+    budgets: budgetsResult.data
+      .filter((b) => b.status === "approved")
+      .map((b) => ({
+        id: b.id,
+        label: [`${b.year} ${b.type === "suplementar" ? "suplementar" : "principal"}`, b.notes]
+          .filter(Boolean).join(" - "),
+      })),
     stats: {
       total: accounts.length,
       active: accounts.filter((a) => Boolean((a as Record<string, unknown>).isActive)).length,
@@ -226,6 +236,11 @@ export async function createFcrTransfer(form: Record<string, string | File>) {
 
   const result = await client.admin.createFcrTransfer({ direction, amountCents, date, reason });
   return result.data;
+}
+
+export async function setFcrTransferBudget(id: string, form: Record<string, string | File>) {
+  const budgetId = parseFormString(form, "budgetId");
+  await client.admin.setFcrTransferBudget(id, budgetId === "" ? null : budgetId);
 }
 
 export async function previewImport(id: string, file: File) {

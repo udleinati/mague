@@ -82,6 +82,18 @@ export function registerBankRoutes(panelRouter: Hono): void {
         errorPrefix: "Erro ao transferir entre bolsas",
       }),
   );
+  panelRouter.post("/admin/c/:cid/bank-accounts/fcr-transfer/:id/budget", (c) => {
+    const id = c.req.param("id");
+    return runFormAction(c, async (form) => {
+      const { setFcrTransferBudget } = await import("../../controllers/bank_accounts.ts");
+      await setFcrTransferBudget(id, form);
+    }, {
+      successPath: "bank-accounts",
+      successMsg: "Orçamento da transferência atualizado.",
+      errorPath: "bank-accounts",
+      errorPrefix: "Erro ao associar o orçamento",
+    });
+  });
   panelRouter.post("/admin/c/:cid/bank-accounts/:id/opening-balance", (c) => {
     const id = c.req.param("id");
     return runFormAction(c, async (form) => {

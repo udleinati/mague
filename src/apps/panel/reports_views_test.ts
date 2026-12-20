@@ -1,4 +1,4 @@
-// Smoke tests de render dos 3 relatórios. Sem BD/API - render puro com dados
+// Smoke tests de render dos relatórios. Sem BD/API - render puro com dados
 // mock (mesmo harness de fcr_transfer_views_test). Cada teste fixa uma
 // afirmação que o admin lê no ecrã e sobre a qual decide.
 
@@ -13,10 +13,11 @@ const movementsCtx = (over: Record<string, unknown> = {}) => ({
   adminNav: testAdminNav,
   title: "Movimentos do ano",
   section: "report_movements",
+  openingLabel: "Saldo em 1 de Janeiro",
   report: {
     year: 2026,
     availableYears: [2026, 2025],
-    opening: { ordinaryCents: 100000, fcrCents: 200000, totalCents: 300000 },
+    opening: { ordinaryCents: 100000, fcrCents: 200000, totalCents: 300000, openedOn: null },
     closing: { ordinaryCents: 150000, fcrCents: 120000, totalCents: 270000 },
     totals: {
       ordinaryInCents: 90000,
@@ -224,6 +225,169 @@ Deno.test("tesouraria: declara o que não conta (créditos por usar)", async () 
   assertStringIncludes(html, "Quotas ainda por gerar");
 });
 
+// ─── Execução do orçamento ─────────────────────────────────────────────────
+
+const executionLine = (over: Record<string, unknown> = {}) => ({
+  key: "acc1",
+  kind: "account",
+  accountCode: "6221",
+  accountName: "Trabalhos especializados",
+  approvedCents: 3000000,
+  fcrCents: 0,
+  budgetedCents: 3000000,
+  grossCents: 2580000,
+  recoveredCents: 0,
+  actualCents: 2580000,
+  varianceCents: 420000,
+  executionPct: 86,
+  chargeCount: 1,
+  ambiguous: false,
+  ...over,
+});
+
+const executionExpense = (over: Record<string, unknown> = {}) => ({
+  id: "ch9",
+  code: "D0009",
+  description: "Reparação do portão",
+  supplierName: "Portas Lda",
+  accountName: null,
+  competencePeriod: "2026-05-01",
+  grossCents: 50000,
+  recoveredCents: 20000,
+  actualCents: 30000,
+  openAmountCents: 0,
+  source: "inferred",
+  lineKey: "acc1",
+  ...over,
+});
+
+const executionCtx = (over: Record<string, unknown> = {}, budget: Record<string, unknown> = {}) => {
+  const { report, ...rest } = over;
+  return {
+    currentCondominiumId: "c1",
+    adminNav: testAdminNav,
+    title: "Execução do orçamento",
+    section: "report_budget_execution",
+    openingLabel: "Caixa em 1 de Janeiro",
+    report: {
+      year: 2026,
+      availableYears: [2026],
+      isCurrentYear: true,
+      cash: {
+        opening: { ordinaryCents: 100000, fcrCents: 200000, totalCents: 300000, openedOn: null },
+        closing: { ordinaryCents: 450000, fcrCents: 50000, totalCents: 500000 },
+        inCents: 900000,
+        outCents: 700000,
+      },
+      openPayableCents: 12300,
+      unlinkedFcr: { count: 0, cents: 0 },
+      offBudget: { grossCents: 0, recoveredCents: 0, actualCents: 0, expenses: [] },
+      ...(report as Record<string, unknown> ?? {}),
+    },
+    budgets: [{
+      ...budgetExec(),
+      notes: "Obra da fachada",
+      lines: [executionLine()],
+      expensesByLine: { acc1: [executionExpense()] },
+      ambiguousExpenses: [],
+      ...budget,
+    }],
+    ...rest,
+  };
+};
+const EXECUTION = "pages/reports/budget_execution.vto";
+
+Deno.test("execução: caixa no início e no fim do ano, com as duas bolsas", async () => {
+  // Pedido de origem do relatório. O FCR à parte porque é dinheiro carimbado.
+  const html = await render(EXECUTION, executionCtx());
+  assertStringIncludes(html, "Caixa em 1 de Janeiro");
+  assertStringIncludes(html, "3.000,00 €");
+  assertStringIncludes(html, "ordinária 1.000,00 € · FCR 2.000,00 €");
+  assertStringIncludes(html, "Caixa hoje");
+  assertStringIncludes(html, "5.000,00 €");
+  assertStringIncludes(html, "falta pagar 123,00 €");
+});
+
+Deno.test("execução: ano fechado mostra o caixa de 31 de Dezembro, não o de hoje", async () => {
+  const html = await render(EXECUTION, executionCtx({ report: { isCurrentYear: false } }));
+  assertStringIncludes(html, "Caixa em 31 de Dezembro");
+  assert(!html.includes("Caixa hoje"));
+});
+
+Deno.test("execução: rubrica estourada mostra a folga negativa e a barra de erro", async () => {
+  // É o desvio que a assembleia vai questionar: tem de saltar à vista.
+  const html = await render(
+    EXECUTION,
+    executionCtx({}, {
+      lines: [executionLine({ actualCents: 3300000, varianceCents: -300000, executionPct: 110 })],
+    }),
+  );
+  assertStringIncludes(html, "-3.000,00 €");
+  assertStringIncludes(html, "110%");
+  assertStringIncludes(html, "bg-error");
+  // A barra para nos 100%: passar disso transbordava da célula.
+  assertStringIncludes(html, "width: 100%");
+});
+
+Deno.test("execução: gasto líquido mostra de onde veio o desconto", async () => {
+  // Sem o bruto à vista, o admin compara com as faturas e acha que falta dinheiro.
+  const html = await render(
+    EXECUTION,
+    executionCtx({}, {
+      lines: [executionLine({ grossCents: 2600000, recoveredCents: 20000 })],
+    }),
+  );
+  assertStringIncludes(html, "26.000,00 € menos 200,00 € recuperados");
+  // E a despesa que compõe a linha abre por baixo dela.
+  assertStringIncludes(html, "D0009");
+  assertStringIncludes(html, 'aria-expanded="false"');
+});
+
+Deno.test("execução: a parte do previsto que veio do FCR é declarada", async () => {
+  const html = await render(
+    EXECUTION,
+    executionCtx({}, {
+      lines: [executionLine({ approvedCents: 2000000, fcrCents: 1000000 })],
+    }),
+  );
+  assertStringIncludes(html, "inclui 10.000,00 € do FCR");
+});
+
+Deno.test("execução: saída do FCR sem obra associada é avisada, com o caminho para a ligar", async () => {
+  // Sem a ligação a obra parece derrapar. O aviso é a única pista de que falta um passo.
+  const html = await render(
+    EXECUTION,
+    executionCtx({ report: { unlinkedFcr: { count: 1, cents: 1230000 } } }),
+  );
+  assertStringIncludes(html, "12.300,00 €");
+  assertStringIncludes(html, "/bank-accounts#fcr-transfers");
+  assert(!(await render(EXECUTION, executionCtx())).includes("sem orçamento associado"));
+});
+
+Deno.test("execução: despesa fora do orçamento tem secção própria", async () => {
+  const html = await render(
+    EXECUTION,
+    executionCtx({
+      report: {
+        offBudget: {
+          grossCents: 50000,
+          recoveredCents: 20000,
+          actualCents: 30000,
+          expenses: [executionExpense({ source: null, lineKey: null })],
+        },
+      },
+    }),
+  );
+  assertStringIncludes(html, "Fora do orçamento");
+  assertStringIncludes(html, "sem rubrica");
+});
+
+Deno.test("execução: ano sem orçamento aprovado continua a mostrar o caixa", async () => {
+  const html = await render(EXECUTION, executionCtx({ budgets: [] }));
+  assertStringIncludes(html, "Sem orçamento aprovado para 2026");
+  assertStringIncludes(html, "Caixa hoje");
+});
+
 // ─── Execução por Ata ──────────────────────────────────────────────────────
 
 const budgetExec = (over: Record<string, unknown> = {}) => ({
@@ -239,7 +403,11 @@ const budgetExec = (over: Record<string, unknown> = {}) => ({
     subject: "Aprovação do orçamento suplementar",
     approved: true,
   },
+  approvedCents: 3000000,
+  fcrReinforcementCents: 0,
   budgetedCents: 3000000,
+  grossCents: 2580000,
+  recoveredCents: 0,
   actualCents: 2580000,
   varianceCents: 420000,
   executionPct: 86,
@@ -331,16 +499,7 @@ Deno.test("por Ata (detalhe): cada despesa diz se foi etiquetada ou inferida", a
     assembly: {
       ...assembliesCtx().assemblies[0],
       budgets: [budgetExec({
-        lines: [{
-          accountId: "acc1",
-          accountCode: "6221",
-          accountName: "Trabalhos especializados",
-          budgetedCents: 3000000,
-          actualCents: 2580000,
-          varianceCents: 420000,
-          chargeCount: 2,
-          ambiguous: false,
-        }],
+        lines: [executionLine()],
         expenses: [{
           id: "ch1",
           code: "D0020",
@@ -355,7 +514,11 @@ Deno.test("por Ata (detalhe): cada despesa diz se foi etiquetada ou inferida", a
           originalAmountCents: 1200000,
           settledAmountCents: 1200000,
           openAmountCents: 0,
+          grossCents: 1200000,
+          recoveredCents: 0,
+          actualCents: 1200000,
           source: "inferred",
+          lineKey: "acc1",
         }],
         quotas: {
           ...budgetExec().quotas,
