@@ -3,7 +3,7 @@
 {{ set typeLabels = { quota: "Quota", extraordinary_quota: "Quota extra", interest: "Juros", refacturation: "Refaturação", credit_balance: "Crédito", supplier_service: "Serviço", opening_balance_debit: "Saldo anterior", credit_adjustment: "Ajuste de crédito" } }}
 {{ set settlementTypeLabels = { bank_reconciliation: "Conciliação bancária", manual: "Liquidação manual", credit_balance: "Crédito de saldo", auto_offset: "Compensação automática" } }}
 {{ set totalOpen = charges.reduce((s, c) => s + Number(c.openAmount || 0), 0) }}
-{{ set totalIssued = charges.reduce((s, c) => s + Number(c.originalAmount || 0), 0) }}
+{{ set totalIssued = charges.filter((c) => c.status !== "cancelled").reduce((s, c) => s + Number(c.originalAmount || 0), 0) }}
 {{ set totalPaid = charges.reduce((s, c) => s + Number(c.settledAmount || 0), 0) }}
 {{# Cutoff de conciliação - passa ao partial `charge_status` para que ele
    decida "vencida" pela mesma regra da view v_unit_balance. #}}

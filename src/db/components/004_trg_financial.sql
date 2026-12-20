@@ -240,29 +240,21 @@ CREATE TRIGGER trg_charge_ai AFTER INSERT ON finance.charge
 -- ═══════════════════════════════════════════════════════════════════════════════
 CREATE OR REPLACE FUNCTION finance.fn_charge_au()
 RETURNS trigger LANGUAGE plpgsql AS $$
-DECLARE
-    v_acc_debit  varchar;
-    v_acc_credit varchar;
 BEGIN
     -- Só as charges a débito lançaram no ledger ao nascer (fn_charge_ai).
+    -- Inverte as linhas que a própria charge lançou: recalcular as contas
+    -- perdia a rubrica herdada (refaturação) e a repartição FCR (quota).
     IF NEW.status = 'cancelled' AND OLD.status <> 'cancelled' AND OLD.nature = 'debit' THEN
-        v_acc_debit  := finance.fn_charge_account(OLD.kind, OLD.nature, OLD.charge_type, OLD.account_id);
-        v_acc_credit := finance.fn_counterparty_account(OLD.kind, OLD.charge_type);
-
-        IF v_acc_credit IN ('INHERIT_SOURCE', 'BANK_ONLY', 'unknown') THEN
-            v_acc_credit := '7888';
-        END IF;
-
         INSERT INTO finance.ledger
             (condominium_id, unit_id, entry_date, entry_type,
              account_code, direction, amount, description, ref_type, ref_id)
-        VALUES
-            (NEW.condominium_id, NEW.unit_id, CURRENT_DATE, 'charge_cancelled',
-             v_acc_credit, 'debit', OLD.open_amount, 'Anulação: ' || OLD.description,
-             'charge', NEW.id),
-            (NEW.condominium_id, NEW.unit_id, CURRENT_DATE, 'charge_cancelled',
-             v_acc_debit, 'credit', OLD.open_amount, 'Anulação: ' || OLD.description,
-             'charge', NEW.id);
+        SELECT NEW.condominium_id, NEW.unit_id, CURRENT_DATE, 'charge_cancelled',
+               l.account_code,
+               CASE l.direction WHEN 'debit' THEN 'credit' ELSE 'debit' END,
+               SUM(l.amount), 'Anulação: ' || OLD.description, 'charge', NEW.id
+          FROM finance.ledger l
+         WHERE l.ref_type = 'charge' AND l.ref_id = NEW.id
+         GROUP BY l.account_code, l.direction;
     END IF;
     RETURN NEW;
 END;

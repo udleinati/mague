@@ -261,10 +261,10 @@ export async function showCharge(
       // do cabeçalho da charge - a designação sozinha não chega para distinguir.
       unit_label: c.unit ? labelForUnit(c.unit) : null,
     }));
-  const refacturedTotal = refacturations.reduce(
-    (s, c) => s + c.originalAmount,
-    0,
-  );
+  // Canceladas ficam na lista mas não contam (mesma regra da API).
+  const refacturedTotal = refacturations
+    .filter((c) => c.status !== "cancelled")
+    .reduce((s, c) => s + c.originalAmount, 0);
 
   // Se é refaturação, resolve a charge original por ID direto (não a lista inteira).
   let sourceCharge: Charge | null = null;

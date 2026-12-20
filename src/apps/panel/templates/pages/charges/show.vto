@@ -143,7 +143,7 @@
     <div class="card bg-base-100 shadow-sm border border-base-200 overflow-hidden mb-6">
       <div class="flex items-center justify-between px-6 pt-5 pb-3 border-b border-base-200">
         <h2 class="text-lg font-bold">Refaturações</h2>
-        <div class="text-xs text-base-content/60">{{ String(refacturations.length) }} emitida(s)</div>
+        <div class="text-xs text-base-content/60">{{ String(refacturations.filter((r) => r.status !== "cancelled").length) }} emitida(s)</div>
       </div>
       {{ if refacturations.length === 0 }}
         <div class="p-8 text-center text-sm text-base-content/50">Ainda não há refaturações para esta despesa.</div>
@@ -176,13 +176,7 @@
                 <td class="text-right tabular-nums">{{ r.originalAmount |> formatMoney }}</td>
                 <td class="text-right tabular-nums text-base-content/60">{{ r.settledAmount |> formatMoney }}</td>
                 <td>
-                  {{ if r.status === "paid" }}
-                    <span class="inline-flex items-center gap-1.5 text-xs font-medium text-success"><span class="inline-block w-1.5 h-1.5 rounded-full bg-success"></span>Pago</span>
-                  {{ else if r.status === "partial" }}
-                    <span class="inline-flex items-center gap-1.5 text-xs font-medium text-warning"><span class="inline-block w-1.5 h-1.5 rounded-full bg-warning"></span>Parcial</span>
-                  {{ else }}
-                    <span class="inline-flex items-center gap-1.5 text-xs text-base-content/60"><span class="inline-block w-1.5 h-1.5 rounded-full bg-base-content/40"></span>Aberto</span>
-                  {{ /if }}
+                  {{ include "partials/charge_status.vto" { c: r, cutoff: condominium.reconciledThroughDate ?? null } }}
                 </td>
               </tr>
             {{ /for }}

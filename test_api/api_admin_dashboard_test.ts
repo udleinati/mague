@@ -221,6 +221,32 @@ describe("admin dashboard - metrics", () => {
     assertEquals(data.totalIssued, 3);
   });
 
+  it("metrics - ignora canceladas", async () => {
+    // Uma cobrança anulada nunca vai ser paga: contá-la como emitida baixava a
+    // taxa de cobrança por causa de um lançamento que já foi corrigido.
+    const { data: chg } = await client.admin.createCharge(
+      {
+        kind: "receivable",
+        chargeType: "quota",
+        description: "Quota Ago/2030 lançada por engano",
+        issueDate: "2030-08-01",
+        dueDate: "2030-08-31",
+        competencePeriod: "2030-08-01",
+        amountCents: 6000,
+        unitId: unit.id,
+      },
+      { headers: hdr() },
+    );
+    await client.admin.cancelCharge(
+      String(chg.id),
+      { reason: "Lançada por engano no teste" },
+      { headers: hdr() },
+    );
+    const { data } = await client.admin.dashboardMetrics({ year: "2030" }, { headers: hdr() });
+    assertEquals(data.totalIssued, 3);
+    assertEquals(data.collectionRate, 67);
+  });
+
   it("teardown", async () => {
     await fx.cleanup();
   });
