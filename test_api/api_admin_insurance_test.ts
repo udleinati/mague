@@ -47,11 +47,12 @@ describe("admin insurance - units-status / approve / reject / reminder", () => {
 
     // Cria policy `pending_review` diretamente (admin upload removido pelo
     // ADR 0016 - ficheiros vivem em `core.attachment` via portal upload).
+    // Vigência relativa a hoje: com datas fixas passava a "a vencer" no fim do ano.
     policyId = (await sqlExec(`
       INSERT INTO core.insurance_policy (
         condominium_id, unit_id, valid_from, valid_to, status, uploaded_by
       ) VALUES (
-        '${condoId}', '${unitId}', '2026-01-01', '2027-01-01', 'pending_review',
+        '${condoId}', '${unitId}', CURRENT_DATE, CURRENT_DATE + 365, 'pending_review',
         '{"id":"system","name":"Test","role":"system"}'::jsonb
       ) RETURNING id`)).split("\n")[0].trim();
   });
