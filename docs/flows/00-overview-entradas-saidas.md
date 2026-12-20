@@ -137,6 +137,7 @@ As restantes estão em [`006_views_balance.sql`](../../src/db/components/006_vie
 | INSERT de charge com `nature='debit'`          | trigger `fn_charge_ai`                        | `charge_created`         |
 | Charge `nature='debit'` passa a `cancelled`    | trigger `fn_charge_au`                        | `charge_cancelled`       |
 | UPDATE de `original_amount` (payable a débito) | trigger `fn_charge_amount_adjust_ledger`      | `charge_amount_adjusted` |
+| UPDATE de `account_id` (payable, refaturação)  | trigger `fn_charge_account_change_ledger`     | `charge_reclassified`    |
 | INSERT de settlement `bank_reconciliation`     | trigger `fn_settlement_ai`                    | `bank_reconciliation`    |
 | INSERT de settlement `bank_deposit_credit`     | trigger `fn_settlement_ai`                    | `bank_deposit_credit`    |
 | INSERT de settlement `charge_offset`           | trigger `fn_settlement_ai`                    | `settlement_applied`     |
@@ -268,7 +269,8 @@ Outras regras transversais:
 1. Cada evento emite linhas com Σ débitos = Σ créditos para o mesmo `ref_type` + `ref_id`.
 2. `finance.ledger` é append-only: UPDATE, DELETE e TRUNCATE são rejeitados
    ([`014_ledger_immutability.sql`](../../src/db/components/014_ledger_immutability.sql)). Corrigir
-   é lançar de novo (`charge_cancelled`, `settlement_reversed`, `charge_amount_adjusted`).
+   é lançar de novo (`charge_cancelled`, `settlement_reversed`, `charge_amount_adjusted`,
+   `charge_reclassified`).
 3. Settlements criam-se só por `createSettlementInTx`. Um INSERT direto emite ledger mas deixa a
    charge e o movimento com o estado por atualizar.
 4. O valor de um settlement nunca excede o que falta alocar do movimento nem, em

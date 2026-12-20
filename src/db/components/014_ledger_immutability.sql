@@ -2,8 +2,8 @@
 -- Component 014: imutabilidade do ledger contabilístico (finance.ledger).
 -- Mesma filosofia de audit.cdc_log (013): append-only. Correções via
 -- lançamentos de regularização (charge_amount_adjusted, settlement_reversed,
--- charge_cancelled), não UPDATE/DELETE. Exigência legal PT (Código Comercial +
--- SAF-T reproducível).
+-- charge_cancelled, charge_reclassified), não UPDATE/DELETE. Exigência legal PT
+-- (Código Comercial + SAF-T reproducível).
 --
 -- Bypass legítimo: seeds (session_replication_role=replica no wipe) e migrations
 -- de correção histórica (correm antes dos components). Para

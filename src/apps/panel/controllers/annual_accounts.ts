@@ -36,7 +36,8 @@ export function annualAccountsView(
   const lines = (principal?.lines ?? []).map((l) => ({
     ...l,
     deviation: deviation(l.actualCents, l.budgetedCents),
-    isOver: l.actualCents > l.budgetedCents,
+    isUnplanned: l.kind === "unplanned",
+    isOver: l.kind !== "unplanned" && l.actualCents > l.budgetedCents,
   }));
   const proposals = report.proposals.map((p, i) => ({
     ...p,
@@ -111,7 +112,7 @@ function proposalRows(report: AnnualAccountsReport, proposal: AnnualAccountsProp
     rows.set(code, { ...row, proposed: row.proposed + l.amountCents });
   }
   return [...rows.values()]
-    .sort((a, b) => a.code.localeCompare(b.code))
+    .sort((a, b) => Number(!a.code) - Number(!b.code) || a.code.localeCompare(b.code))
     .map((r) => ({ ...r, deviation: deviation(r.proposed, r.spent) }));
 }
 

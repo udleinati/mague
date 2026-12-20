@@ -135,7 +135,10 @@ export interface User {
 export interface Supplier {
   id: string;
   condominiumId: string;
+  /** Nome visível, curto: o que aparece em todo o lado. */
   name: string;
+  /** Nome completo da empresa, como vem na fatura. */
+  legalName: string | null;
   nif: string | null;
   contactName: string | null;
   contactEmail: string | null;

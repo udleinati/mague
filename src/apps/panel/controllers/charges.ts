@@ -300,6 +300,16 @@ export async function showCharge(
       }))
     : [];
 
+  // Mesmo guard da API (charge/set_classification.ts).
+  const canClassify = charge.kind === "payable" && charge.nature === "debit" &&
+    charge.status !== "cancelled";
+  const [suppliers, accounts] = canClassify
+    ? await Promise.all([
+      client.admin.listSuppliers().then((r) => r.data),
+      client.admin.listExpenseCategories().then((r) => r.data.filter((a) => a.type === "expense")),
+    ])
+    : [[], []];
+
   // Labels do header, diretos do nested da charge.
   const supplierLabel = charge.supplier ? labelForSupplier(charge.supplier) : null;
   const unitLabel = charge.unit ? labelForUnit(charge.unit) : null;
@@ -383,6 +393,9 @@ export async function showCharge(
     refacturable,
     canRefacture,
     canCancel,
+    canClassify,
+    suppliers,
+    accounts,
     offsetsToUndo,
     units,
     supplierLabel,
@@ -404,6 +417,17 @@ export async function showCharge(
 export async function setChargeBudget(chargeId: string, form: Record<string, string | File>) {
   const budgetId = parseFormString(form, "budgetId");
   await client.admin.setChargeBudget(chargeId, budgetId === "" ? null : budgetId);
+}
+
+/** POST charges/:id/classification - rubrica e fornecedor ("" = nenhum). */
+export async function setChargeClassification(
+  chargeId: string,
+  form: Record<string, string | File>,
+) {
+  await client.admin.setChargeClassification(chargeId, {
+    accountId: parseFormString(form, "accountId", { emptyAsNull: true }),
+    supplierId: parseFormString(form, "supplierId", { emptyAsNull: true }),
+  });
 }
 
 // ─── Charge attachments (faturas, recibos, comprovativos) ──────────────────

@@ -2,6 +2,7 @@ import { z } from "zod";
 
 export const supplierCreateSchema = z.object({
   name: z.string().min(1).max(255),
+  legalName: z.string().max(255).nullable().optional(),
   nif: z.string().max(20).nullable().optional(),
   contactName: z.string().max(255).nullable().optional(),
   contactEmail: z.string().email().max(255).nullable().optional(),
@@ -13,6 +14,7 @@ export const supplierCreateSchema = z.object({
 
 export const supplierUpdateSchema = z.object({
   name: z.string().min(1).max(255).optional(),
+  legalName: z.string().max(255).nullable().optional(),
   nif: z.string().max(20).nullable().optional(),
   contactName: z.string().max(255).nullable().optional(),
   contactEmail: z.string().email().max(255).nullable().optional(),

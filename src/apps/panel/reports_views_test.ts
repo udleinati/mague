@@ -364,7 +364,33 @@ Deno.test("execução: saída do FCR sem obra associada é avisada, com o caminh
   assert(!(await render(EXECUTION, executionCtx())).includes("sem orçamento associado"));
 });
 
-Deno.test("execução: despesa fora do orçamento tem secção própria", async () => {
+Deno.test("execução: rubrica sem orçamento lista-se com as outras, sem previsto nem percentagem", async () => {
+  // Não há previsto com que comparar: uma folga ou um 0% seriam uma conta inventada.
+  const html = await render(
+    EXECUTION,
+    executionCtx({}, {
+      lines: [executionLine({
+        key: "unplanned-62267",
+        kind: "unplanned",
+        accountName: "Bombas de fossa",
+        budgetedCents: 0,
+        actualCents: 123400,
+        varianceCents: -123400,
+        executionPct: 0,
+      })],
+      expensesByLine: { "unplanned-62267": [executionExpense()] },
+    }),
+  );
+  const row = html.slice(html.indexOf("Bombas de fossa"), html.indexOf("D0009"));
+  assertStringIncludes(row, "1.234,00 €");
+  assert(!row.includes("-1.234,00 €"));
+  assert(!row.includes("0,00 €"));
+  assert(!row.includes("%"));
+  assert(!row.includes("sem previsão"));
+  assert(!html.includes("Fora do orçamento"));
+});
+
+Deno.test("execução: ano sem orçamento principal mostra as despesas em secção própria", async () => {
   const html = await render(
     EXECUTION,
     executionCtx({

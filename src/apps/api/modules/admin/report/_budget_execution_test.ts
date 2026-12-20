@@ -9,6 +9,7 @@ import {
   type BudgetRow,
   buildBudgetExecutions,
   type PayableRow,
+  withOffBudget,
 } from "./_budget_execution.ts";
 
 const budget = (over: Partial<BudgetRow> = {}): BudgetRow => ({
@@ -154,6 +155,36 @@ Deno.test("despesa sem rubrica sai em 'fora do orçamento', não se perde", () =
   ]);
   assertEquals(offBudget.map((e) => e.id), ["sem"]);
   assertEquals(byBudget.get("principal26")!.actualCents, 10000);
+});
+
+Deno.test("gasto fora do orçamento vira linha do principal, sem previsto e a contar no total", () => {
+  // Numa tabela à parte, o total do ano lia-se por baixo do que se gastou.
+  const { byBudget, offBudget } = buildBudgetExecutions([budget()], PRINCIPAL, [
+    payable({ id: "luz" }),
+    payable({ id: "b1", account_id: "bombas", account_code: "bombas", original_amount: 2000 }),
+    payable({ id: "b2", account_id: "bombas", account_code: "bombas", original_amount: 500 }),
+    payable({ id: "sem", account_id: null, account_code: null, account_name: null }),
+  ]);
+  const b = withOffBudget(byBudget.get("principal26")!, offBudget);
+
+  assertEquals(
+    b.lines.filter((l) => l.kind === "unplanned").map((l) => [
+      l.accountName,
+      l.budgetedCents,
+      l.actualCents,
+      l.chargeCount,
+    ]),
+    [["luz", 0, 2500, 2], ["Sem rubrica", 0, 10000, 1]],
+  );
+  assertEquals(b.lines.at(-1)!.accountName, "Sem rubrica");
+  assertEquals(b.budgetedCents, 100000);
+  assertEquals(b.actualCents, 22500);
+  assertEquals(b.lines.reduce((acc, l) => acc + l.actualCents, 0), b.actualCents);
+  // Cada linha abre com as despesas dela.
+  assertEquals(
+    b.expenses.filter((e) => e.lineKey === "unplanned-bombas").map((e) => e.id),
+    ["b1", "b2"],
+  );
 });
 
 Deno.test("rascunho não recebe despesas nem torna a rubrica ambígua", () => {

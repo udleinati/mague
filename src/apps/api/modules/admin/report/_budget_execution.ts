@@ -53,8 +53,9 @@ export interface PayableRow extends Record<string, unknown> {
   supplier_name: string | null;
 }
 
-/** `account` = rubrica aprovada; `fcr` = reforço por repartir; `tagged` = etiquetadas noutra rubrica. */
-export type LineKind = "account" | "fcr" | "tagged";
+/** `account` = rubrica aprovada; `fcr` = reforço por repartir; `tagged` = etiquetadas noutra
+ *  rubrica; `unplanned` = gasto numa rubrica que o orçamento não prevê. */
+export type LineKind = "account" | "fcr" | "tagged" | "unplanned";
 
 const FCR_LINE = "fcr";
 const TAGGED_LINE = "tagged";
@@ -189,6 +190,45 @@ export function buildBudgetExecutions(
 
 export type BudgetExecution = ReturnType<typeof buildBudgetExecutions>["byBudget"] extends
   Map<string, infer T> ? T : never;
+
+/**
+ * Junta ao orçamento principal do ano o que se gastou fora dele: uma linha por
+ * rubrica, sem previsto. As linhas continuam a somar o total.
+ */
+export function withOffBudget(
+  execution: BudgetExecution,
+  offBudget: ExecutionExpense[],
+): BudgetExecution {
+  const unplanned = new Map<string, ExecutionExpense[]>();
+  for (const e of offBudget) {
+    const lineKey = `unplanned-${e.accountCode ?? "none"}`;
+    unplanned.set(lineKey, [...(unplanned.get(lineKey) ?? []), { ...e, lineKey }]);
+  }
+  const lines = [...unplanned].map(([key, mine]) => ({
+    key,
+    kind: "unplanned" as LineKind,
+    accountCode: mine[0].accountCode ?? "",
+    accountName: mine[0].accountName ?? "Sem rubrica",
+    approvedCents: 0,
+    fcrCents: 0,
+    ...totals(0, mine),
+    chargeCount: mine.length,
+    ambiguous: false,
+  }));
+
+  const expenses = [...execution.expenses, ...[...unplanned.values()].flat()];
+  const counted = expenses.filter((e) => e.source !== "ambiguous");
+  return {
+    ...execution,
+    ...totals(execution.budgetedCents, counted),
+    openPayableCents: sum(counted, (e) => e.openAmountCents),
+    // Por código, como o plano de contas; sem código ("Sem rubrica") no fim.
+    lines: [...execution.lines, ...lines].sort((a, b) =>
+      Number(!a.accountCode) - Number(!b.accountCode) || a.accountCode.localeCompare(b.accountCode)
+    ),
+    expenses,
+  };
+}
 
 function totals(budgetedCents: number, expenses: ExecutionExpense[]) {
   const actualCents = sum(expenses, (e) => e.actualCents);

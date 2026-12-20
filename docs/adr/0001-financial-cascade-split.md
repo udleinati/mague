@@ -37,6 +37,11 @@ e `EXECUTE FUNCTION finance.fn_x()` nos triggers.
 - `fn_charge_amount_adjust_ledger` (AFTER UPDATE OF `original_amount`) - emite o delta
   (`charge_amount_adjusted`) quando o valor de uma charge payable é editado. Não atua em
   refaturações nem em charges canceladas.
+- `fn_charge_account_change_ledger` (AFTER UPDATE OF `account_id`) - move da rubrica antiga para a
+  nova (`charge_reclassified`) o que a despesa já lançou: a criação e cada settlement ativo, com a
+  referência (`ref_type`, `ref_id`) da linha que corrige. Assim uma reversão ou um cancelamento
+  posterior, que usam a rubrica atual, continuam a fechar a zero. Atua em charges payable e em
+  refaturações; não atua em charges canceladas.
 - `fn_settlement_bi` (BEFORE INSERT em `finance.settlement`) - rede de segurança: `amount` positivo,
   não superior ao `open_amount` das charges envolvidas, e coerência por tipo:
   - `charge_offset`: `debit_charge_id` e `credit_charge_id`, sem `bank_transaction_id`;
@@ -50,7 +55,7 @@ e `EXECUTE FUNCTION finance.fn_x()` nos triggers.
 - Helpers de leitura: `fn_charge_account`, `fn_counterparty_account`, `fn_charge_fcr_split`.
 
 O ledger é append-only: `014_ledger_immutability.sql` rejeita UPDATE, DELETE e TRUNCATE. Uma
-correção é sempre um lançamento novo (cancelamento, reversão, ajuste de valor).
+correção é sempre um lançamento novo (cancelamento, reversão, ajuste de valor, mudança de rubrica).
 
 As validações do trigger são um backstop. O TypeScript valida primeiro, com erros legíveis.
 
@@ -192,5 +197,6 @@ que a charge cancelada deixou livres. Ordem do offset:
   `api_admin_reconciliation_flows_test.ts`, `api_admin_budget_generate_quotas_test.ts`,
   `api_admin_recurring_generation_test.ts`.
 - pgTAP: `test_sql/tests/0002_quota_double_entry.sql`, `0015_charge_amount_adjust_ledger.sql`,
-  `0044_settlement_fcr_split.sql`, `0045_ledger_immutability.sql`.
+  `0070_charge_account_change_ledger.sql`, `0044_settlement_fcr_split.sql`,
+  `0045_ledger_immutability.sql`.
 - Flows de domínio: [`docs/flows/`](../flows/).

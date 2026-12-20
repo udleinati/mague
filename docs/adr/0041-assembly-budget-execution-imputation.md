@@ -45,7 +45,9 @@ de `buildCashMovements`, o mesmo de "Movimentos do ano". Nenhuma página refaz c
   fica em linha própria, porque reparti-lo era inventar.
 - **As linhas somam sempre o total.** Uma despesa etiquetada numa rubrica que o orçamento não tem
   vai para a linha "Etiquetadas noutra rubrica".
-- **Fora do orçamento.** Despesa do ano que não cabe em nenhum orçamento aprovado é listada à parte.
+- **Fora do orçamento.** Despesa do ano que não cabe em nenhum orçamento aprovado entra na tabela do
+  orçamento principal desse ano, uma linha por rubrica (`kind: "unplanned"`), sem previsto, folga
+  nem percentagem. Conta no total. Só um ano sem orçamento principal aprovado a lista à parte.
 - **Saldo de abertura não é entrada**, mesmo lançado no próprio ano. Transferir entre bolsas não
   conta como entrada nem saída, e reverter uma conciliação desconta do lado onde tinha entrado.
 

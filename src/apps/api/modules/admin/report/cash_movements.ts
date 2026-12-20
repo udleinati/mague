@@ -123,13 +123,22 @@ export async function buildCashMovements(postgres: Postgres, condominiumId: stri
                b.description, b.ordinary_cents, b.fcr_cents, cp.codes AS counterpart_codes
         FROM bank b
         LEFT JOIN LATERAL (
-          SELECT array_agg(DISTINCT o.account_code) AS codes
-          FROM finance.ledger o
-          WHERE o.condominium_id = ${condominiumId}
-            AND o.ref_type = b.ref_type
-            AND o.ref_id = b.ref_id
-            AND o.entry_type = b.entry_type
-            AND o.account_code NOT IN (${ACC_ORDINARY}, ${ACC_FCR})
+          -- Um pagamento mostra a rubrica atual: a mudança anula a conta antiga.
+          -- A reversão já foi lançada na conta que estava em vigor.
+          SELECT array_agg(n.account_code ORDER BY n.account_code) AS codes
+          FROM (
+            SELECT o.account_code
+            FROM finance.ledger o
+            WHERE o.condominium_id = ${condominiumId}
+              AND o.ref_type = b.ref_type
+              AND o.ref_id = b.ref_id
+              AND (o.entry_type = b.entry_type
+                   OR (o.entry_type = 'charge_reclassified'
+                       AND b.entry_type <> 'settlement_reversed'))
+              AND o.account_code NOT IN (${ACC_ORDINARY}, ${ACC_FCR})
+            GROUP BY o.account_code
+            HAVING SUM(CASE WHEN o.direction = 'debit' THEN o.amount ELSE -o.amount END) <> 0
+          ) n
         ) cp ON b.ref_id IS NOT NULL
         ORDER BY b.entry_date, b.created_at
       `)

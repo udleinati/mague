@@ -8,7 +8,7 @@ import type { Context } from "hono";
 import { sql } from "drizzle-orm";
 import type { Postgres } from "$api/libs/postgres/postgres.ts";
 import { requireCondominiumId } from "$api/libs/shared/require_condominium.ts";
-import { buildBudgetExecutions, sum } from "./_budget_execution.ts";
+import { buildBudgetExecutions, sum, withOffBudget } from "./_budget_execution.ts";
 import { loadBudgetLines, loadBudgets, loadPayables } from "./_execution_query.ts";
 import { buildCashMovements, loadCashYears } from "./cash_movements.ts";
 
@@ -40,7 +40,13 @@ export const budgetExecutionReport = async (ctx: Context, postgres: Postgres) =>
     buildCashMovements(postgres, condominiumId, year),
     loadUnlinkedFcr(postgres, condominiumId, year),
   ]);
-  const { byBudget, offBudget } = buildBudgetExecutions(budgets, lines, payables);
+  const { byBudget, offBudget: outside } = buildBudgetExecutions(budgets, lines, payables);
+  // Com orçamento principal, o que ficou fora dele lê-se na mesma tabela.
+  const principal = yearBudgets.find((b) => b.type === "principal");
+  if (principal) {
+    byBudget.set(principal.id, withOffBudget(byBudget.get(principal.id)!, outside));
+  }
+  const offBudget = principal ? [] : outside;
 
   return ctx.json({
     data: {

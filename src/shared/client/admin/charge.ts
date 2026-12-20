@@ -51,6 +51,11 @@ declare module "../admin.ts" {
       budgetId: string | null,
       requestInit?: RequestInit,
     ): AsyncResult<Charge>;
+    setChargeClassification(
+      chargeId: string,
+      body: { accountId: string | null; supplierId: string | null },
+      requestInit?: RequestInit,
+    ): AsyncResult<Charge>;
     createRefacturations(
       chargeId: string,
       body: {
@@ -194,6 +199,11 @@ export function registerChargeMethods(): void {
    *  Ata. Separado do PATCH geral: aceita despesas já pagas. */
   ManagerResource.prototype.setChargeBudget = function (chargeId, budgetId, requestInit) {
     return this.request<Charge>("PATCH", `/charges/${chargeId}/budget`, requestInit, { budgetId });
+  };
+
+  /** PATCH /charges/:chargeId/classification - rubrica e fornecedor. Também em despesas pagas. */
+  ManagerResource.prototype.setChargeClassification = function (chargeId, body, requestInit) {
+    return this.request<Charge>("PATCH", `/charges/${chargeId}/classification`, requestInit, body);
   };
 
   ManagerResource.prototype.createRefacturations = function (chargeId, body, requestInit) {
