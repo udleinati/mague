@@ -202,6 +202,12 @@ const NAV: NavEntryDef[] = [
           aliases: ["orcamento", "execucao", "cumprido", "desvio", "previsto", "gasto", "rubrica"],
         },
         {
+          label: "Relatório de contas",
+          section: "report_annual_accounts",
+          path: "/reports/annual-accounts",
+          aliases: ["assembleia", "contas", "prestacao", "proposta", "orcamento", "pdf", "anual"],
+        },
+        {
           label: "Movimentos do ano",
           section: "report_movements",
           path: "/reports/movements",

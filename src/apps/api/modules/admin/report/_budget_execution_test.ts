@@ -18,6 +18,7 @@ const budget = (over: Partial<BudgetRow> = {}): BudgetRow => ({
   status: "approved",
   notes: null,
   installments: null,
+  fcr_percentage: 10,
   approved_at: null,
   fcr_reinforcement_cents: 0,
   ...over,

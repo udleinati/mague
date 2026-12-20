@@ -1,0 +1,194 @@
+<script type="application/json" id="page-data">{{ pageData |> safe }}</script>
+<script>
+(() => {
+  const data = JSON.parse(document.getElementById("page-data").textContent);
+  const condoKey = `mague:relatorio-contas:${data.condominiumId}`;
+  const yearKey = `${condoKey}:${data.year}`;
+  const warning = document.getElementById("storage-warning");
+
+  const store = (key, value) => {
+    try {
+      value ? localStorage.setItem(key, value) : localStorage.removeItem(key);
+      warning.hidden = true;
+    } catch {
+      warning.hidden = false;
+    }
+  };
+
+  // ── Textos ──
+  for (const el of document.querySelectorAll("[data-slot]")) {
+    const key = `${yearKey}:${el.dataset.slot}`;
+    const initial = el.textContent.trim();
+    el.textContent = localStorage.getItem(key) ?? initial;
+    el.addEventListener("input", () => {
+      const text = el.innerText.trim();
+      store(key, text === initial ? "" : text);
+    });
+    // Apagar tudo repõe o texto de origem.
+    el.addEventListener("blur", () => {
+      if (!el.innerText.trim()) el.textContent = initial;
+    });
+  }
+
+  // ── Imagens ── reduzidas, para caberem no espaço que o browser dá.
+  const shrink = async (file) => {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    const paint = canvas.getContext("2d");
+    paint.fillStyle = "#fff";
+    paint.fillRect(0, 0, canvas.width, canvas.height);
+    paint.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/jpeg", 0.85);
+  };
+  for (const figure of document.querySelectorAll("[data-image]")) {
+    const key = `${yearKey}:${figure.dataset.image}`;
+    const show = (src) => {
+      figure.querySelector("img")?.remove();
+      if (!src) return;
+      const img = new Image();
+      img.src = src;
+      img.alt = figure.dataset.alt;
+      figure.prepend(img);
+    };
+    show(localStorage.getItem(key));
+    figure.querySelector("input").addEventListener("change", async (event) => {
+      const [file] = event.target.files;
+      event.target.value = "";
+      if (!file) return;
+      const src = await shrink(file).catch(() => null);
+      if (!src) return;
+      show(src);
+      store(key, src);
+    });
+    figure.querySelector("button").addEventListener("click", () => {
+      show(null);
+      store(key, "");
+    });
+  }
+
+  // ── Evolução ── anos do sistema + anos escritos à mão, uma linha por ano.
+  const euros = (cents) =>
+    String(Math.round(cents / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  const change = (value, base) => {
+    if (!(base > 0)) return "";
+    const pct = ((value - base) / base) * 100;
+    const text = Math.abs(pct).toFixed(1).replace(".", ",");
+    return text === "0,0" ? "0,0%" : `${pct > 0 ? "+" : "-"}${text}%`;
+  };
+  const cents = (text) => {
+    const value = Number((text ?? "").replace(/[\s.€]/g, "").replace(",", "."));
+    return Number.isFinite(value) && value > 0 ? Math.round(value * 100) : 0;
+  };
+  const parsePast = (text) => {
+    const known = new Set(data.history.map((h) => h.year));
+    return text.split("\n").map((line) => line.split(";")).map(([year, spent, budget]) => ({
+      year: Number(year),
+      spentCents: cents(spent),
+      budgetedCents: 0,
+      budgetTotalCents: cents(budget),
+    })).filter((h) => h.year > 1900 && h.year < data.year && !known.has(h.year));
+  };
+
+  const SVG = "http://www.w3.org/2000/svg";
+  const svg = (name, attrs, text) => {
+    const el = document.createElementNS(SVG, name);
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+    if (text !== undefined) el.textContent = text;
+    return el;
+  };
+  const columns = (host, items) => {
+    host.replaceChildren();
+    if (items.length < 2) return;
+    const W = 658, H = 210, top = 22, base = H - 22, bar = 24;
+    const band = Math.min(110, W / items.length);
+    const left = (W - band * items.length) / 2;
+    const peak = Math.max(...items.map((i) => Math.max(i.value, i.mark ?? 0)));
+    const y = (v) => base - (v / peak) * (base - top);
+    const root = svg("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": host.dataset.label });
+    items.forEach((item, i) => {
+      const x = left + band * i + band / 2;
+      const h = base - y(item.value);
+      const r = Math.min(4, h);
+      const path = svg("path", {
+        fill: item.color,
+        d: `M${x - bar / 2},${base}v${-(h - r)}q0,${-r} ${r},${-r}h${bar - 2 * r}q${r},0 ${r},${r}v${h - r}z`,
+      });
+      path.append(svg("title", {}, `${item.label}: ${euros(item.value)} €`));
+      if (item.value > 0) root.append(path);
+      let labelY = y(item.value) - 6;
+      if (item.mark) {
+        root.append(svg("line", { x1: x - bar, x2: x + bar, y1: y(item.mark), y2: y(item.mark), stroke: "#1f2328", "stroke-width": 2 }));
+        // O traço do orçado não pode cortar o número da coluna.
+        if (Math.abs(y(item.mark) - labelY + 4) < 10) labelY = y(item.mark) - 6;
+      }
+      root.append(svg("text", { x, y: labelY }, item.value > 0 ? euros(item.value) : "-"));
+      // Nome comprido não cabe na coluna; o quadro por baixo mostra-o inteiro.
+      const name = String(item.label), room = Math.floor(band / 6);
+      const short = name.length > room ? `${name.slice(0, room - 1).trimEnd()}…` : name;
+      root.append(svg("text", { x, y: H - 6, class: "tick" }, short));
+    });
+    root.append(svg("line", { x1: left, x2: W - left, y1: base, y2: base, stroke: "#d8d3cc" }));
+    host.append(root);
+  };
+  const grid = (host, rows) => {
+    const table = document.createElement("table");
+    table.className = "dense";
+    rows.forEach((cells, r) => {
+      const tr = (r === 0 ? table.createTHead() : table.tBodies[0] ?? table.createTBody()).insertRow();
+      cells.forEach((cell, c) => {
+        const el = document.createElement(r === 0 || c === 0 ? "th" : "td");
+        el.textContent = cell;
+        if (c > 0) el.className = "num";
+        tr.append(el);
+      });
+    });
+    host.replaceChildren(table);
+  };
+
+  const css = getComputedStyle(document.documentElement);
+  const accent = css.getPropertyValue("--accent").trim();
+  const neutral = css.getPropertyValue("--neutral-bar").trim();
+  const past = document.getElementById("past-years");
+  const draw = () => {
+    const years = [...parsePast(past.value), ...data.history].sort((a, b) => a.year - b.year);
+    const vs = (list, key) => list.map((h, i) => i ? change(h[key], list[i - 1][key]) : "");
+
+    grid(document.getElementById("spent-table"), [
+      ["", ...years.map((h) => h.year)],
+      ["Despesas (€)", ...years.map((h) => h.spentCents ? euros(h.spentCents) : "-")],
+      ["Variação", ...vs(years, "spentCents")],
+      ["Orçado (€)", ...years.map((h) => h.budgetedCents ? euros(h.budgetedCents) : "")],
+      ["Desvio", ...years.map((h) => change(h.spentCents, h.budgetedCents))],
+    ]);
+    columns(document.getElementById("spent-chart"), years.map((h) => ({
+      label: h.year, value: h.spentCents, mark: h.budgetedCents, color: accent,
+    })));
+
+    const budgetTable = document.getElementById("budget-table");
+    if (!budgetTable) return;
+    const budgets = years.filter((h) => h.budgetTotalCents > 0);
+    const last = budgets.at(-1)?.budgetTotalCents;
+    grid(budgetTable, [
+      ["", ...budgets.map((h) => h.year), ...data.proposals.map((p) => p.label)],
+      ["Total (€)", ...budgets.map((h) => euros(h.budgetTotalCents)), ...data.proposals.map((p) => euros(p.totalCents))],
+      ["Variação", ...vs(budgets, "budgetTotalCents"), ...data.proposals.map((p) => change(p.totalCents, last))],
+    ]);
+    columns(document.getElementById("budget-chart"), [
+      ...budgets.map((h) => ({ label: h.year, value: h.budgetTotalCents, color: neutral })),
+      ...data.proposals.map((p) => ({ label: p.label, value: p.totalCents, color: accent })),
+    ]);
+  };
+  // O histórico é do condomínio, não do ano do relatório.
+  past.value = localStorage.getItem(`${condoKey}:anos`) ?? "";
+  past.addEventListener("input", () => {
+    store(`${condoKey}:anos`, past.value.trim());
+    draw();
+  });
+  draw();
+
+  document.getElementById("print").addEventListener("click", () => window.print());
+})();
+</script>

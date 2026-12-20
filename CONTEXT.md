@@ -557,6 +557,13 @@ gasto conta pela competência e o caixa pela data do movimento: não têm de coi
 **Execução por Ata** (`/reports/assemblies`): a mesma execução, vista a partir da assembleia que
 aprovou o orçamento, com a cobrança das quotas geradas por ele (`source_type='budget'`).
 
+**Relatório de contas** (`/reports/annual-accounts`): o documento A4 que vai à assembleia ordinária.
+Presta contas de um ano (execução do orçamento, caixa, FCR, dívidas por bloco) e apresenta as
+**propostas** para o seguinte: cada orçamento principal do ano + 1, com rubricas e quota por fração.
+Dívidas e faturas por pagar são as da data do relatório (31 de Dezembro num ano fechado), não as de
+hoje. Nunca identifica condóminos. Textos, fotografias e anos anteriores ao sistema escrevem-se na
+página e ficam no browser de quem os escreve. _Avoid_: balanço, balancete.
+
 **Imputação (de despesa a orçamento):** etiqueta manual `finance.charge.budget_id` ganha à
 inferência por rubrica + ano; rubrica partilhada por dois orçamentos do mesmo ano fica **ambígua** e
 não conta em nenhum. Ver [ADR 0041](docs/adr/0041-assembly-budget-execution-imputation.md). PT:
