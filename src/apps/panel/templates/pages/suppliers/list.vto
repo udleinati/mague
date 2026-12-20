@@ -32,7 +32,10 @@
       {{ else }}
         {{ for s of suppliers }}
           <tr class="hover:bg-base-200/30 border-t border-base-100 text-sm align-top">
-            <td class="pl-4 pt-3 font-bold" data-search>{{ s.name }}</td>
+            <td class="pl-4 pt-3" data-search>
+              <div class="font-bold">{{ s.name }}</div>
+              {{ if s.legalName }}<div class="text-xs text-base-content/50">{{ s.legalName }}</div>{{ /if }}
+            </td>
             <td class="pt-3 text-base-content/70" data-search>{{ s.nif ?? "-" }}</td>
             <td class="pr-4 pt-2 text-right">
               {{# Dados do fornecedor no wrapper - Ver/Editar leem-nos via closest. #}}
@@ -40,6 +43,7 @@
                    data-supplier-actions
                    data-supplier-id="{{ s.id }}"
                    data-name="{{ s.name ?? '' }}"
+                   data-legal-name="{{ s.legalName ?? '' }}"
                    data-nif="{{ s.nif ?? '' }}"
                    data-contact-name="{{ s.contactName ?? '' }}"
                    data-contact-email="{{ s.contactEmail ?? '' }}"
@@ -91,8 +95,8 @@
     <h3 class="font-bold text-lg mb-4 pr-8" id="modal_supplier_view_title">Fornecedor</h3>
     <div class="grid grid-cols-1 md:grid-cols-3 gap-x-3 gap-y-4">
       <div class="md:col-span-2">
-        <div class="label-text text-xs text-base-content/50 mb-1">Nome</div>
-        <div class="text-sm font-medium" id="view_name">-</div>
+        <div class="label-text text-xs text-base-content/50 mb-1">Nome completo</div>
+        <div class="text-sm font-medium" id="view_legalName">-</div>
       </div>
       <div>
         <div class="label-text text-xs text-base-content/50 mb-1">NIF</div>
@@ -133,7 +137,7 @@
     }
     var name = el.getAttribute("data-name") || "";
     document.getElementById("modal_supplier_view_title").textContent = name || "Fornecedor";
-    set("view_name", name);
+    set("view_legalName", el.getAttribute("data-legal-name"));
     set("view_nif", el.getAttribute("data-nif"));
     set("view_contactName", el.getAttribute("data-contact-name"));
     set("view_contactEmail", el.getAttribute("data-contact-email"));
@@ -168,9 +172,16 @@
     <form method="dialog"><button class="btn btn-sm btn-circle btn-ghost absolute right-2 top-2">✕</button></form>
     <h3 class="font-bold text-lg mb-4" id="modal_supplier_title">Novo fornecedor</h3>
     <form method="post" id="supplier_form" class="grid grid-cols-1 md:grid-cols-3 gap-3">
+      <div class="form-control md:col-span-3">
+        <label class="label py-1" for="sup_name">
+          <span class="label-text text-xs">Nome visível</span>
+          <span class="label-text-alt text-[10px] text-base-content/50">curto, aparece nas listas e relatórios</span>
+        </label>
+        <input type="text" id="sup_name" name="name" class="input input-sm input-bordered" required maxlength="255">
+      </div>
       <div class="form-control md:col-span-2">
-        <label class="label py-1"><span class="label-text text-xs">Nome</span></label>
-        <input type="text" id="sup_name" name="name" class="input input-sm input-bordered" required>
+        <label class="label py-1" for="sup_legalName"><span class="label-text text-xs">Nome completo</span></label>
+        <input type="text" id="sup_legalName" name="legalName" class="input input-sm input-bordered" maxlength="255" placeholder="Como vem na fatura">
       </div>
       <div class="form-control">
         <label class="label py-1"><span class="label-text text-xs">NIF</span></label>
@@ -315,6 +326,7 @@
         submit.textContent = "Guardar alterações";
         form.action = condoPrefix + "/" + el.getAttribute("data-supplier-id") + "/update";
         document.getElementById("sup_name").value = el.getAttribute("data-name") || "";
+        document.getElementById("sup_legalName").value = el.getAttribute("data-legal-name") || "";
         document.getElementById("sup_nif").value = el.getAttribute("data-nif") || "";
         document.getElementById("sup_contactName").value = el.getAttribute("data-contact-name") || "";
         document.getElementById("sup_contactEmail").value = el.getAttribute("data-contact-email") || "";

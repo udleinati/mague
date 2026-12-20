@@ -26,6 +26,7 @@ function parseMatchKeywords(raw: string | File | undefined): string[] {
 export async function createSupplier(form: Record<string, string | File>) {
   await client.admin.createSupplier({
     name: parseFormString(form, "name"),
+    legalName: parseFormString(form, "legalName", { emptyAsNull: true }),
     nif: parseFormString(form, "nif", { emptyAsNull: true }),
     contactName: parseFormString(form, "contactName", { emptyAsNull: true }),
     contactEmail: parseFormString(form, "contactEmail", { emptyAsNull: true }),
@@ -42,6 +43,7 @@ export async function updateSupplier(
 ) {
   await client.admin.updateSupplier(supplierId, {
     name: parseFormString(form, "name"),
+    legalName: parseFormString(form, "legalName", { emptyAsNull: true }),
     nif: parseFormString(form, "nif", { emptyAsNull: true }),
     contactName: parseFormString(form, "contactName", { emptyAsNull: true }),
     contactEmail: parseFormString(form, "contactEmail", { emptyAsNull: true }),

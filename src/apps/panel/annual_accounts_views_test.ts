@@ -147,6 +147,7 @@ Deno.test("relatório de contas - só pede explicação de desvios que se notem"
   const under = line({ key: "c", actualCents: 0, varianceCents: 100000 });
   const unplanned = line({
     key: "d",
+    kind: "unplanned",
     budgetedCents: 0,
     actualCents: 20000,
     varianceCents: -20000,
@@ -156,6 +157,32 @@ Deno.test("relatório de contas - só pede explicação de desvios que se notem"
     principal: { ...base.principal!, lines: [small, pennies, under, unplanned] },
   });
   assertEquals(v.comments.map((l) => l.key), ["c", "d"]);
+  assertEquals(v.lines.filter((l) => l.isOver).map((l) => l.key), ["a", "b"]);
+});
+
+Deno.test("relatório de contas - rubrica fora do orçamento não aparece com 0,00 previsto", async () => {
+  // "0,00" lia-se como uma verba aprovada a zero; a assembleia nunca a votou.
+  const base = report();
+  const page = printed(
+    await html({
+      principal: {
+        ...base.principal!,
+        lines: [line({
+          accountCode: "62267",
+          accountName: "Bombas",
+          kind: "unplanned",
+          budgetedCents: 0,
+          actualCents: 20000,
+          varianceCents: -20000,
+        })],
+      },
+    }),
+  );
+  assertStringIncludes(
+    page.replace(/\s+/g, " "),
+    '<td>Bombas</td> <td class="num">-</td><td class="num">200,00</td> <td class="num ">-</td>',
+  );
+  assertStringIncludes(page, "Fora do orçamento, despesas");
 });
 
 Deno.test("relatório de contas - sem propostas o título não promete um orçamento", async () => {

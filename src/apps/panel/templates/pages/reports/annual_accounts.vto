@@ -74,13 +74,10 @@
         {{ for l of lines }}
           <tr>
             <td class="code">{{ l.accountCode }}</td><td>{{ l.accountName }}</td>
-            <td class="num">{{ amount(l.budgetedCents) }}</td><td class="num">{{ amount(l.actualCents) }}</td>
+            <td class="num">{{ l.isUnplanned ? "-" : amount(l.budgetedCents) }}</td><td class="num">{{ amount(l.actualCents) }}</td>
             <td class="num {{ if l.isOver }}over{{ /if }}">{{ l.deviation }}</td>
           </tr>
         {{ /for }}
-        {{ if report.offBudgetCents !== 0 }}
-          <tr><td></td><td>Despesas sem rubrica no orçamento</td><td class="num">-</td><td class="num">{{ amount(report.offBudgetCents) }}</td><td class="num">-</td></tr>
-        {{ /if }}
         <tr class="total"><td colspan="2">Total das despesas correntes</td><td class="num">{{ amount(budgetedCents) }}</td><td class="num">{{ amount(spentCents) }}</td><td class="num">{{ spentDeviation }}</td></tr>
         <tr><td></td><td>Fundo Comum de Reserva (real: recebido no ano)</td><td class="num">{{ amount(report.principal.fcrBudgetedCents) }}</td><td class="num">{{ amount(report.fcr.receivedCents) }}</td><td></td></tr>
         <tr class="total"><td colspan="2">Total</td><td class="num">{{ amount(budgetedCents + report.principal.fcrBudgetedCents) }}</td><td class="num">{{ amount(spentCents + report.fcr.receivedCents) }}</td><td></td></tr>
@@ -175,7 +172,7 @@
   {{ for l of comments }}
     <div class="comment needs-text">
       <h3>{{ l.accountName }}</h3>
-      <p class="figures">Orçamento {{ money(l.budgetedCents) }}, despesas {{ money(l.actualCents) }} ({{ l.deviation }})</p>
+      <p class="figures">{{ if l.isUnplanned }}Fora do orçamento, despesas {{ money(l.actualCents) }}{{ else }}Orçamento {{ money(l.budgetedCents) }}, despesas {{ money(l.actualCents) }} ({{ l.deviation }}){{ /if }}</p>
       <p data-slot="rubrica-{{ l.accountCode || l.key }}" contenteditable="plaintext-only" data-placeholder="Explique aqui o desvio. Sem texto, esta rubrica não sai no PDF."></p>
       {{ if l.topExpenses.length }}
         <div class="helper">Maiores despesas, para o ajudar a escrever (não saem no PDF)

@@ -24,6 +24,7 @@ export const createSupplier = async (ctx: Context, postgres: Postgres) => {
     db.insert(schema.supplier).values({
       condominiumId,
       name: body.name,
+      legalName: body.legalName ?? null,
       nif: body.nif ?? null,
       contactName: body.contactName ?? null,
       contactEmail: body.contactEmail ?? null,

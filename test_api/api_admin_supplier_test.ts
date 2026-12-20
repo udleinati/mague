@@ -76,6 +76,17 @@ describe("admin suppliers", () => {
     assertEquals(data.notes, "Contrato 2026");
   });
 
+  it("nome completo é opcional e apaga-se sem mexer no nome visível", async () => {
+    const full = "Limpezas XPTO - Serviços de Higiene, Unipessoal Lda";
+    const save = async (body: Record<string, unknown>) =>
+      (await client.admin.updateSupplier(supplierId, body, { headers: hdr() })).data;
+    assertEquals((await save({ legalName: full })).legalName, full);
+    // Quem edita outro campo não pode perder o nome completo.
+    assertEquals((await save({ nif: "500123456" })).legalName, full);
+    const cleared = await save({ legalName: null });
+    assertEquals([cleared.name, cleared.legalName], ["Limpezas XPTO", null]);
+  });
+
   it("update - toggle isActive false", async () => {
     const { data } = await client.admin.updateSupplier(
       supplierId,

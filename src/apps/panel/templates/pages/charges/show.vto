@@ -30,7 +30,7 @@
       charge.paymentMethod === "auto_transfer" ? { label: "Pagamento", value: "Transferência Automática", tone: "success" } : null,
       charge.competencePeriod ? { label: "Competência", value: _competence } : null,
       supplierLabel ? { label: "Fornecedor", value: supplierLabel } : null,
-      accountLabel ? { label: "Categoria", value: accountLabel } : null,
+      accountLabel ? { label: "Rubrica", value: accountLabel } : null,
       unitLabel ? { label: "Fração", value: unitLabel, href: charge.unitId ? ("/admin/c/" + currentCondominiumId + "/units/" + charge.unitId) : null } : null,
       charge.invoiceNumber ? { value: "Fatura " + charge.invoiceNumber, plain: true } : null,
     ]
@@ -40,6 +40,9 @@
     {{ /if }}
     {{ if canEdit }}
       <button type="button" onclick="document.getElementById('edit_charge_modal').showModal()" class="btn btn-sm">Editar</button>
+    {{ /if }}
+    {{ if canClassify }}
+      <button type="button" onclick="document.getElementById('classification_modal').showModal()" class="btn btn-sm">Rubrica e fornecedor</button>
     {{ /if }}
     {{ if canRefacture && refacturable > 0 }}
       <button type="button" onclick="document.getElementById('refact_modal').showModal()" class="btn btn-sm btn-primary">Refaturar</button>
@@ -358,6 +361,73 @@
       </div>
     {{ /if }}
   </div>
+
+  {{ if canClassify }}
+    <dialog id="classification_modal" class="modal">
+      <div class="modal-box max-w-xl overflow-visible">
+        <form method="dialog"><button class="btn btn-sm btn-circle btn-ghost absolute right-2 top-2">✕</button></form>
+        <h3 class="font-bold text-lg mb-1">Rubrica e fornecedor</h3>
+        <p class="text-sm text-base-content/60 mb-4">
+          Pode mudar mesmo depois de paga. O valor e o pagamento ficam iguais; as refaturações e devoluções desta despesa acompanham a rubrica.
+        </p>
+        <form method="post" action="/admin/c/{{ currentCondominiumId }}/charges/{{ charge.id }}/classification" class="space-y-3">
+          <div class="form-control relative" data-combobox>
+            <label class="label py-1" for="classification-account"><span class="label-text text-xs">Rubrica</span></label>
+            <input type="text" id="classification-account" data-combobox-search autocomplete="off"
+                   placeholder="Pesquisar por código ou nome…"
+                   class="input input-sm input-bordered" value="{{ accountLabel ?? '' }}">
+            <input type="hidden" name="accountId" data-combobox-value value="{{ charge.accountId ?? '' }}">
+            <ul data-combobox-list class="hidden absolute top-full left-0 right-0 z-30 mt-1 max-h-72 overflow-y-auto bg-base-100 border border-base-200 rounded-lg shadow-lg py-1">
+              <li data-combobox-option data-id="" data-label="- sem rubrica -" data-haystack="sem"
+                  class="px-3 py-2 text-sm hover:bg-base-200 cursor-pointer text-base-content/60 italic whitespace-nowrap">
+                - sem rubrica -
+              </li>
+              {{ for a of accounts }}
+                <li data-combobox-option
+                    data-id="{{ a.id }}"
+                    data-label="{{ a.code }} - {{ a.name }}"
+                    data-haystack="{{ (a.code + ' ' + a.name).toLowerCase() }}"
+                    class="px-3 py-2 text-sm hover:bg-base-200 cursor-pointer whitespace-nowrap truncate"
+                    title="{{ a.code }} - {{ a.name }}">
+                  <span class="font-mono text-xs text-base-content/60">{{ a.code }}</span> <span class="font-medium">{{ a.name }}</span>
+                </li>
+              {{ /for }}
+              <li data-combobox-empty class="hidden px-3 py-2 text-sm text-base-content/50 italic">Sem resultados.</li>
+            </ul>
+          </div>
+          <div class="form-control relative" data-combobox>
+            <label class="label py-1" for="classification-supplier"><span class="label-text text-xs">Fornecedor</span></label>
+            <input type="text" id="classification-supplier" data-combobox-search autocomplete="off"
+                   placeholder="Pesquisar fornecedor…"
+                   class="input input-sm input-bordered" value="{{ charge.supplier ? charge.supplier.name : '' }}">
+            <input type="hidden" name="supplierId" data-combobox-value value="{{ charge.supplierId ?? '' }}">
+            <ul data-combobox-list class="hidden absolute top-full left-0 right-0 z-30 mt-1 max-h-60 overflow-y-auto bg-base-100 border border-base-200 rounded-lg shadow-lg py-1">
+              <li data-combobox-option data-id="" data-label="- sem fornecedor -" data-haystack="sem"
+                  class="px-3 py-2 text-sm hover:bg-base-200 cursor-pointer text-base-content/60 italic whitespace-nowrap">
+                - sem fornecedor -
+              </li>
+              {{ for s of suppliers }}
+                <li data-combobox-option
+                    data-id="{{ s.id }}"
+                    data-label="{{ s.name }}"
+                    data-haystack="{{ (s.name + ' ' + (s.legalName ?? '') + ' ' + (s.nif ?? '')).toLowerCase() }}"
+                    class="px-3 py-2 text-sm hover:bg-base-200 cursor-pointer whitespace-nowrap truncate"
+                    title="{{ s.name }}{{ if s.nif }} · NIF {{ s.nif }}{{ /if }}">
+                  <span class="font-semibold">{{ s.name }}</span>{{ if s.nif }}<span class="text-base-content/60"> · NIF {{ s.nif }}</span>{{ /if }}
+                </li>
+              {{ /for }}
+              <li data-combobox-empty class="hidden px-3 py-2 text-sm text-base-content/50 italic">Sem resultados.</li>
+            </ul>
+          </div>
+          <div class="flex justify-end gap-2 pt-2">
+            <button type="button" class="btn btn-sm btn-ghost" onclick="document.getElementById('classification_modal').close()">Cancelar</button>
+            <button type="submit" class="btn btn-sm btn-primary">Guardar</button>
+          </div>
+        </form>
+      </div>
+      <form method="dialog" class="modal-backdrop"><button>close</button></form>
+    </dialog>
+  {{ /if }}
 
   {{ if canRefacture && refacturable > 0 }}
     <dialog id="refact_modal" class="modal">

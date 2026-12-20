@@ -10,7 +10,7 @@ import { sql } from "drizzle-orm";
 import type { Postgres } from "$api/libs/postgres/postgres.ts";
 import { requireCondominiumId } from "$api/libs/shared/require_condominium.ts";
 import { type BudgetPdfPayload, loadBudgetPdfPayload } from "../budget/_pdf_payload.ts";
-import { buildBudgetExecutions, type PayableRow, sum } from "./_budget_execution.ts";
+import { buildBudgetExecutions, type PayableRow, sum, withOffBudget } from "./_budget_execution.ts";
 import { loadBudgetLines, loadBudgets, loadPayables, loadQuotaUnits } from "./_execution_query.ts";
 import { buildCashMovements, loadCashYears } from "./cash_movements.ts";
 
@@ -96,14 +96,15 @@ export const annualAccountsReport = async (ctx: Context, postgres: Postgres) => 
       principal: principal
         ? {
           id: principal.id,
-          ...byBudget.get(principal.id)!,
+          ...withOffBudget(byBudget.get(principal.id)!, offBudgetOf(year)),
           fcrBudgetedCents: fcrOf(
             byBudget.get(principal.id)!.approvedCents,
             principal.fcr_percentage,
           ),
         }
         : null,
-      offBudgetCents: sum(offBudgetOf(year), (e) => e.actualCents),
+      // Com orçamento principal já vem nas linhas dele.
+      offBudgetCents: principal ? 0 : sum(offBudgetOf(year), (e) => e.actualCents),
       ambiguousCount: sum(yearBudgets, (b) => byBudget.get(b.id)!.ambiguousCount),
       works: works.map((b) => {
         const mine = quotas.filter((q) => q.budget_id === b.id);

@@ -136,12 +136,18 @@ describe("reports/budget-execution", () => {
     // O rascunho usa a mesma rubrica e não a torna ambígua.
     assertEquals(works.ambiguousCount, 0);
 
-    // Sem origem: o fornecedor não tem rubrica, cai fora do orçamento a abater.
+    // Sem origem: o fornecedor não tem rubrica. Fica na tabela do principal, a abater.
     await post(`/bank_transactions/${await bankTx(1000, "2026-04-11")}/refund_supplier`, {
       supplierId,
       amount: 1000,
     });
-    assertEquals((await report()).offBudget.actualCents, -1000);
+    const after = await report();
+    const unplanned = after.budgets[0].lines.at(-1)!;
+    assertEquals(
+      [unplanned.kind, unplanned.accountName, unplanned.actualCents],
+      ["unplanned", "Sem rubrica", -1000],
+    );
+    assertEquals(after.offBudget.expenses, []);
   });
 
   it("FCR ligado à obra passa a contar no previsto e deixa de ser avisado", async () => {
