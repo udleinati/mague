@@ -281,6 +281,7 @@ const executionCtx = (over: Record<string, unknown> = {}, budget: Record<string,
       },
       openPayableCents: 12300,
       unlinkedFcr: { count: 0, cents: 0 },
+      previousYearExpenses: [],
       offBudget: { grossCents: 0, recoveredCents: 0, actualCents: 0, expenses: [] },
       ...(report as Record<string, unknown> ?? {}),
     },
@@ -306,6 +307,32 @@ Deno.test("execução: caixa no início e no fim do ano, com as duas bolsas", as
   assertStringIncludes(html, "Caixa hoje");
   assertStringIncludes(html, "5.000,00 €");
   assertStringIncludes(html, "falta pagar 123,00 €");
+});
+
+Deno.test("execução: despesa de outro ano paga neste aparece à parte, com o mês a que respeita", async () => {
+  // Explica porque saiu do caixa mais do que o gasto do ano mostra.
+  const html = await render(
+    EXECUTION,
+    executionCtx({
+      report: {
+        previousYearExpenses: [{
+          id: "prev1",
+          code: "D0002",
+          description: "Limpeza da fração 9Z",
+          accountName: "Limpeza",
+          supplierName: "Fornecedor Y",
+          competencePeriod: "2025-12-01",
+          paidOn: "2026-01-06",
+          paidCents: 12345,
+        }],
+      },
+    }),
+  );
+  assertStringIncludes(html, "Pago em 2026, mas de anos anteriores");
+  assertStringIncludes(html, "Dez/2025");
+  assertStringIncludes(html, "06/01/2026");
+  assertStringIncludes(html, "/charges/prev1");
+  assert(!(await render(EXECUTION, executionCtx())).includes("mas de anos anteriores"));
 });
 
 Deno.test("execução: ano fechado mostra o caixa de 31 de Dezembro, não o de hoje", async () => {

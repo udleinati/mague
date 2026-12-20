@@ -37,6 +37,17 @@ export interface QuotaUnitRow extends Record<string, unknown> {
   open_cents: number;
 }
 
+interface PreviousYearExpenseRow extends Record<string, unknown> {
+  id: string;
+  code: string | null;
+  description: string;
+  account_name: string | null;
+  supplier_name: string | null;
+  competence_period: string;
+  paid_on: string;
+  paid_cents: number;
+}
+
 /** Todos os orçamentos do condomínio: a imputação precisa de saber quem mais disputa a rubrica. */
 export function loadBudgets(postgres: Postgres, condominiumId: string) {
   return postgres.query((db) =>
@@ -134,6 +145,54 @@ export function loadPayables(
       ORDER BY c.competence_period, c.code
     `)
   );
+}
+
+/**
+ * Despesas de anos anteriores pagas neste: saíram do caixa dele, mas o gasto é do
+ * ano a que respeitam. Uma etiquetada num orçamento deste ano já conta nele.
+ */
+export async function loadPreviousYearExpenses(
+  postgres: Postgres,
+  condominiumId: string,
+  year: number,
+  budgetIds: string[],
+) {
+  const untagged = budgetIds.length > 0
+    ? sql`AND (c.budget_id IS NULL OR c.budget_id NOT IN (${inList(budgetIds)}))`
+    : sql``;
+  const rows = await postgres.query((db) =>
+    db.execute<PreviousYearExpenseRow>(sql`
+      SELECT c.id, c.code, c.description,
+             coa.name                     AS account_name,
+             s.name                       AS supplier_name,
+             c.competence_period::text    AS competence_period,
+             MAX(st.settlement_date)::text AS paid_on,
+             SUM(st.amount)::int          AS paid_cents
+      FROM finance.settlement st
+      JOIN finance.charge c ON c.id = st.debit_charge_id
+      LEFT JOIN finance.chart_of_account coa ON coa.id = c.account_id
+      LEFT JOIN core.supplier s ON s.id = c.supplier_id
+      WHERE c.condominium_id = ${condominiumId}
+        AND c.kind = 'payable' AND c.nature = 'debit' AND c.status <> 'cancelled'
+        AND st.settlement_type = 'bank_reconciliation' AND st.status = 'active'
+        AND c.competence_period < ${`${year}-01-01`}
+        AND st.settlement_date >= ${`${year}-01-01`}
+        AND st.settlement_date < ${`${year + 1}-01-01`}
+        ${untagged}
+      GROUP BY c.id, coa.name, s.name
+      ORDER BY paid_on, c.code
+    `)
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    code: r.code,
+    description: r.description,
+    accountName: r.account_name,
+    supplierName: r.supplier_name,
+    competencePeriod: r.competence_period,
+    paidOn: r.paid_on,
+    paidCents: Number(r.paid_cents),
+  }));
 }
 
 /** Quotas por fração, por orçamento de origem. */

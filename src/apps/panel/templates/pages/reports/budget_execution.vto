@@ -110,6 +110,43 @@
   </section>
 {{ /if }}
 
+{{ if report.previousYearExpenses.length > 0 }}
+  {{ set _previousTotal = report.previousYearExpenses.reduce((acc, e) => acc + e.paidCents, 0) |> formatMoney }}
+  <section class="mb-8">
+    <h2 class="text-xl font-bold mb-3">Pago em {{ String(report.year) }}, mas de anos anteriores <span class="font-normal text-base-content/60 tabular-nums">{{ _previousTotal }}</span></h2>
+    {{ layout "partials/table_card.vto" {
+      title: "Despesas",
+      count: report.previousYearExpenses.length,
+      subtitle: "O dinheiro saiu do caixa em " + report.year + ", mas são despesas de outro ano: não contam no gasto nem na percentagem."
+    } }}
+      <table class="table table-sm">
+        <thead>
+          <tr>
+            <th>Despesa</th>
+            <th>Fornecedor</th>
+            <th>Rubrica</th>
+            <th>Respeita a</th>
+            <th>Pago em</th>
+            <th class="text-right">Valor</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{ for e of report.previousYearExpenses }}
+            <tr>
+              <td><a href="{{ _condo }}/charges/{{ e.id }}" class="link link-hover">{{ if e.code }}<span class="font-mono text-info">{{ e.code }}</span> {{ /if }}{{ e.description }}</a></td>
+              <td>{{ e.supplierName ?? "-" }}</td>
+              <td>{{ e.accountName ?? "sem rubrica" }}</td>
+              <td class="whitespace-nowrap">{{ e.competencePeriod |> formatMonth }}</td>
+              <td class="whitespace-nowrap">{{ e.paidOn |> formatDate }}</td>
+              <td class="text-right tabular-nums">{{ e.paidCents |> formatMoney }}</td>
+            </tr>
+          {{ /for }}
+        </tbody>
+      </table>
+    {{ /layout }}
+  </section>
+{{ /if }}
+
 <p class="text-xs text-base-content/60 max-w-3xl">
   O gasto conta cada despesa no mês a que respeita, paga ou não, sem o que foi refaturado às frações ou devolvido pelo fornecedor.
   O caixa conta só movimentos conciliados, na data em que aconteceram. Por isso o gasto e o que saiu do caixa não são iguais.

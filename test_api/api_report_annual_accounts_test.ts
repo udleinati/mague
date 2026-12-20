@@ -125,6 +125,14 @@ describe("reports/annual-accounts", () => {
     assertEquals(data.asOf, "2025-12-31");
     assertEquals(data.openPayableCents, 30000);
     assertEquals(data.cash.outCents, 0);
+    assertEquals(data.previousYearExpenses, []);
+
+    // Nas contas de 2026 é dinheiro que saiu por uma despesa que não é desse ano.
+    const next = (await client.admin.annualAccountsReport({ year: 2026 }, hdr())).data;
+    assertEquals(
+      next.previousYearExpenses.map((e) => [e.accountName, e.paidOn, e.paidCents]),
+      [["Eletricidade", "2026-01-05", 30000]],
+    );
     assertEquals(data.suppliers.map((s) => s.name), [`Fornecedor ${ts}`]);
   });
 

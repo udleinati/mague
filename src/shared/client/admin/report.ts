@@ -151,6 +151,19 @@ export interface BudgetExecutionExpense {
   lineKey: string | null;
 }
 
+/** Despesa de um ano anterior paga no ano do relatório: não conta no gasto dele. */
+export interface PreviousYearExpense {
+  id: string;
+  code: string | null;
+  description: string;
+  accountName: string | null;
+  supplierName: string | null;
+  competencePeriod: string;
+  /** Último pagamento dentro do ano do relatório. */
+  paidOn: string;
+  paidCents: number;
+}
+
 /** Previsto = aprovado + reforço do FCR. Gasto = bruto - recuperado (refaturado ou devolvido). */
 export interface BudgetExecutionTotals {
   approvedCents: number;
@@ -185,6 +198,7 @@ export interface BudgetExecutionReport {
   };
   openPayableCents: number;
   unlinkedFcr: { count: number; cents: number };
+  previousYearExpenses: PreviousYearExpense[];
   budgets: Array<
     BudgetExecutionTotals & {
       id: string;
@@ -273,6 +287,7 @@ export interface AnnualAccountsReport {
     closingCents: number;
   };
   openPayableCents: number;
+  previousYearExpenses: PreviousYearExpense[];
   debts: {
     cutoff: string | null;
     blocks: Array<{ block: string | null; yearCents: number; previousCents: number }>;

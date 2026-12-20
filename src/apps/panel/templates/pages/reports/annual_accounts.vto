@@ -83,7 +83,7 @@
         <tr class="total"><td colspan="2">Total</td><td class="num">{{ amount(budgetedCents + report.principal.fcrBudgetedCents) }}</td><td class="num">{{ amount(spentCents + report.fcr.receivedCents) }}</td><td></td></tr>
       </tbody>
     </table>
-    <p class="note">As despesas já descontam o que foi refaturado às frações ou devolvido pelos fornecedores. Desvio positivo significa gasto acima do orçamento.</p>
+    <p class="note">As despesas já descontam o que foi refaturado às frações ou devolvido pelos fornecedores. Desvio positivo significa gasto acima do orçamento.{{ if previousYears.length }} Não inclui {{ money(previousYearCents) }} de despesas de anos anteriores pagas em {{ _y }}, descritas no resumo de contas.{{ /if }}</p>
   {{ else }}
     <p class="lead">Não há orçamento principal aprovado para {{ _y }}.</p>
   {{ /if }}
@@ -126,6 +126,11 @@
       <tr class="group"><td>Movimento do ano</td><td></td></tr>
       <tr><td>Receitas</td><td class="num">{{ amount(report.cash.inCents) }}</td></tr>
       <tr><td>Pagamentos</td><td class="num">{{ amount(-report.cash.outCents) }}</td></tr>
+      {{ if previousYears.length }}
+        <tr><td colspan="2" class="detail">Inclui {{ money(previousYearCents) }} de despesas de anos anteriores, pagas em {{ _y }}:
+          {{ for e of previousYears }}<br>{{ e.accountName ?? "Sem rubrica" }}{{ if e.supplierName }}, {{ e.supplierName }}{{ /if }} ({{ e.competencePeriod |> formatMonth }}): {{ money(e.paidCents) }}{{ /for }}
+        </td></tr>
+      {{ /if }}
       <tr class="total"><td>Resultado</td><td class="num">{{ signedAmount(report.cash.inCents - report.cash.outCents) }}</td></tr>
       <tr class="group"><td>Saldo em {{ _closing }}</td><td></td></tr>
       <tr><td>Conta ordinária</td><td class="num">{{ amount(report.cash.closing.ordinaryCents) }}</td></tr>

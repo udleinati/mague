@@ -48,6 +48,10 @@ de `buildCashMovements`, o mesmo de "Movimentos do ano". Nenhuma página refaz c
 - **Fora do orçamento.** Despesa do ano que não cabe em nenhum orçamento aprovado entra na tabela do
   orçamento principal desse ano, uma linha por rubrica (`kind: "unplanned"`), sem previsto, folga
   nem percentagem. Conta no total. Só um ano sem orçamento principal aprovado a lista à parte.
+- **Pago no ano, mas de anos anteriores.** Uma despesa com competência anterior e pagamento neste
+  ano sai do caixa dele sem contar no gasto. A execução do orçamento lista-a à parte; o relatório de
+  contas explica-a nos pagamentos do ano. Etiquetada num orçamento deste ano, conta nele e não
+  aparece.
 - **Saldo de abertura não é entrada**, mesmo lançado no próprio ano. Transferir entre bolsas não
   conta como entrada nem saída, e reverter uma conciliação desconta do lado onde tinha entrado.
 
