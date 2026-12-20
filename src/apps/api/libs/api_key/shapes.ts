@@ -1,11 +1,14 @@
 // O que uma API key vê de cada entidade: só sai o que está aqui descrito. A mesma
 // descrição filtra a resposta, mascara e gera a documentação. Ver ADR 0042.
 
+/** Nome, email e NIF saem com o início e o fim (`M***a S***s`); o telefone só como `***`. */
+export type MaskKind = "name" | "email" | "nif" | "phone";
+
 export interface Field {
   text: string;
   example?: unknown;
-  /** O valor é trocado por `***`. */
-  masked?: true;
+  /** Dado pessoal: sai mascarado conforme o tipo. */
+  masked?: MaskKind;
   /** Objeto (ou lista de objetos, com `list`). */
   of?: Shape;
   list?: true;
@@ -13,7 +16,17 @@ export interface Field {
 export type Shape = Record<string, Field>;
 
 const f = (text: string, example: unknown): Field => ({ text, example });
-const hidden = (text: string): Field => ({ text, example: "***", masked: true });
+const MASKED_EXAMPLE: Record<MaskKind, string> = {
+  name: "M***a S***s",
+  email: "m***s@g***.com",
+  nif: "2***91",
+  phone: "***",
+};
+const hidden = (text: string, masked: MaskKind): Field => ({
+  text,
+  example: MASKED_EXAMPLE[masked],
+  masked,
+});
 const obj = (text: string, of: Shape): Field => ({ text, of });
 const list = (text: string, of: Shape): Field => ({ text, of, list: true });
 
@@ -31,7 +44,7 @@ const unitRef: Shape = {
 const supplierRef: Shape = {
   id,
   name: f("Nome comercial do fornecedor.", "Elevadores Exemplo"),
-  nif: hidden("NIF do fornecedor."),
+  nif: hidden("NIF do fornecedor.", "nif"),
 };
 
 export const unit: Shape = {
@@ -52,10 +65,10 @@ export const unit: Shape = {
     endDate: f("Fim da ligação; vazio se ainda vale.", null),
     occupant: obj("A pessoa.", {
       id,
-      name: hidden("Nome."),
-      email: hidden("Email."),
-      phone: hidden("Telefone."),
-      nif: hidden("NIF."),
+      name: hidden("Nome.", "name"),
+      email: hidden("Email.", "email"),
+      phone: hidden("Telefone.", "phone"),
+      nif: hidden("NIF.", "nif"),
     }),
   }),
   balance: obj("Saldo atual da fração.", {
@@ -135,11 +148,11 @@ export const attachment: Shape = {
 export const supplier: Shape = {
   id,
   name: f("Nome comercial.", "Elevadores Exemplo"),
-  legalName: hidden("Nome legal (pode ser o de uma pessoa)."),
-  nif: hidden("NIF."),
-  contactName: hidden("Pessoa de contacto."),
-  contactEmail: hidden("Email de contacto."),
-  contactPhone: hidden("Telefone de contacto."),
+  legalName: hidden("Nome legal (pode ser o de uma pessoa).", "name"),
+  nif: hidden("NIF.", "nif"),
+  contactName: hidden("Pessoa de contacto.", "name"),
+  contactEmail: hidden("Email de contacto.", "email"),
+  contactPhone: hidden("Telefone de contacto.", "phone"),
   accountId: f("Rubrica habitual deste fornecedor.", "a7Tn51RvBc"),
   notes,
   isActive,
@@ -231,7 +244,7 @@ export const recurring: Shape = {
   updatedAt,
 };
 
-const author: Shape = { email: hidden("Email de quem escreveu.") };
+const author: Shape = { email: hidden("Email de quem escreveu.", "email") };
 const ticketStatus =
   "`open` (aberta), `in_progress` (em curso), `resolved` (resolvida) ou `closed` (fechada)";
 

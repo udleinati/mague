@@ -37,11 +37,18 @@ inativa, porque ativa aparece logo aos condóminos.
 
 - Cada entidade tem uma `Shape` (`$api/libs/api_key/shapes.ts`). Um campo que não esteja lá não sai,
   mesmo que o handler o passe a devolver.
-- Dados pessoais saem como `***`. Nos textos livres escondem-se emails e os nomes, telefones e NIF
-  dos ocupantes e dos contactos de fornecedores do condomínio. O nome comercial do fornecedor fica
-  visível. É o melhor esforço possível: um nome parcial ou de alguém de fora passa, e o painel avisa
-  disso antes de criar a key.
-- Um pedido de escrita com `***` é recusado: gravar o texto mascarado apagava o original.
+- Dados pessoais saem mascarados, só para a key: com sessão saem inteiros. Nome, email e NIF ficam
+  com o início e o fim (`M***a da S***s`, `m***s@g***.com`, `2***91`), o que chega para a IA
+  reconhecer alguém que o utilizador nomeia, mas não para o identificar sozinha. O telefone sai como
+  `***`. Os asteriscos são sempre três, para não revelar o comprimento; palavras até 3 letras só
+  mostram a primeira; do email só sai a primeira letra do domínio e o fim, porque um domínio próprio
+  identifica.
+- Nos textos livres mascaram-se, da mesma forma, os emails e os nomes, telefones e NIF dos ocupantes
+  e dos contactos de fornecedores do condomínio. O nome comercial do fornecedor fica visível. É o
+  melhor esforço possível: um nome parcial ou de alguém de fora passa, e o painel avisa disso antes
+  de criar a key.
+- Um pedido de escrita com `***` é recusado: gravar o texto mascarado apagava o original. Por isso
+  todo o valor mascarado leva `***`.
 
 ### 3. A key
 
