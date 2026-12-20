@@ -56,6 +56,13 @@ export const env = {
   // Interruptor geral das API keys (ADR 0042). Desligado por omissão.
   apiKeysEnabled: optional("API_KEYS_ENABLED", "false").toLowerCase() === "true",
 
+  // Ligação ao banco via Enable Banking (ADR 0043). Sem app id, a opção não aparece.
+  enableBanking: {
+    appId: optional("ENABLE_BANKING_APP_ID", ""),
+    // Chave privada RSA: PEM, ou só o base64 numa linha (cabe no .env).
+    privateKey: optional("ENABLE_BANKING_PRIVATE_KEY", ""),
+  },
+
   sessionSecret: required("SESSION_SECRET"),
   sessionCookieName: optional("SESSION_COOKIE_NAME", "mague_session"),
   // Cap absoluto do JWT/cookie. Cosmético na arquitectura - Valkey é fonte

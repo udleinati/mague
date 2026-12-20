@@ -1,11 +1,47 @@
-// Routes /admin/c/:cid/bank-accounts/* - CRUD + import CSV/XLSX + manual tx.
+// Routes /admin/c/:cid/bank-accounts/* - CRUD + import de extrato + ligação ao banco + manual tx.
 
 import type { Hono } from "hono";
 import { condoUrl } from "../../urls.ts";
 import { runFormAction } from "../_form_action.ts";
 import { parseFlashFromQuery } from "../_flash.ts";
+import { formatDate } from "$shared/format/mod.ts";
 
 export function registerBankRoutes(panelRouter: Hono): void {
+  // Regresso do banco no URL fixo registado na Enable Banking: o cid vem no `state` (ADR 0043).
+  panelRouter.get("/admin/open-banking/callback", (c) => {
+    const url = new URL(c.req.url);
+    const state = url.searchParams.get("state") ?? "";
+    const cid = state.slice(0, Math.max(state.indexOf("."), 0));
+    if (!/^[A-Za-z0-9_-]{1,32}$/.test(cid)) return c.redirect("/choose-condominium");
+    return c.redirect(`/admin/c/${cid}/bank-accounts/open-banking/callback${url.search}`);
+  });
+  panelRouter.get("/admin/c/:cid/bank-accounts/open-banking/callback", async (c) => {
+    const code = c.req.query("code");
+    const state = c.req.query("state");
+    const fail = (msg: string) =>
+      c.redirect(
+        condoUrl(`bank-accounts?flash=${encodeURIComponent(msg)}&flashType=danger`),
+      );
+    if (!code || !state) {
+      const reason = c.req.query("error_description") ?? c.req.query("error");
+      return fail(`O banco não autorizou a ligação${reason ? `: ${reason}` : "."}`);
+    }
+    try {
+      const { completeOpenBankingLink } = await import("../../controllers/bank_accounts.ts");
+      const linked = await completeOpenBankingLink(code, state);
+      const msg = `Conta ligada ao banco até ${formatDate(linked.validUntil)}.`;
+      return c.redirect(
+        condoUrl(
+          `bank-accounts/${linked.bankAccountId}?flash=${
+            encodeURIComponent(msg)
+          }&flashType=success`,
+        ),
+      );
+    } catch (err) {
+      const { extractApiErrorMessage } = await import("../_form_error.ts");
+      return fail(extractApiErrorMessage(err, "Erro ao ligar ao banco."));
+    }
+  });
   panelRouter.get("/admin/c/:cid/bank-accounts", async (c) => {
     const { listBankAccounts } = await import("../../controllers/bank_accounts.ts");
     return c.html(await listBankAccounts());
@@ -125,6 +161,32 @@ export function registerBankRoutes(panelRouter: Hono): void {
     } catch (err) {
       const { extractApiErrorMessage } = await import("../_form_error.ts");
       const msg = extractApiErrorMessage(err, "Erro ao pré-visualizar.");
+      return c.redirect(
+        condoUrl(`bank-accounts/${id}?flash=${encodeURIComponent(msg)}&flashType=danger`),
+      );
+    }
+  });
+  panelRouter.post("/admin/c/:cid/bank-accounts/:id/open-banking/link", async (c) => {
+    const id = c.req.param("id");
+    try {
+      const { startOpenBankingLink } = await import("../../controllers/bank_accounts.ts");
+      return c.redirect(await startOpenBankingLink(id));
+    } catch (err) {
+      const { extractApiErrorMessage } = await import("../_form_error.ts");
+      const msg = extractApiErrorMessage(err, "Erro ao ligar ao banco.");
+      return c.redirect(
+        condoUrl(`bank-accounts/${id}?flash=${encodeURIComponent(msg)}&flashType=danger`),
+      );
+    }
+  });
+  panelRouter.post("/admin/c/:cid/bank-accounts/:id/open-banking/preview", async (c) => {
+    const id = c.req.param("id");
+    try {
+      const { previewOpenBanking } = await import("../../controllers/bank_accounts.ts");
+      return c.html(await previewOpenBanking(id));
+    } catch (err) {
+      const { extractApiErrorMessage } = await import("../_form_error.ts");
+      const msg = extractApiErrorMessage(err, "Erro ao buscar movimentos do banco.");
       return c.redirect(
         condoUrl(`bank-accounts/${id}?flash=${encodeURIComponent(msg)}&flashType=danger`),
       );

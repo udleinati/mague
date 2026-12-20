@@ -252,12 +252,19 @@ Ledger quando um Settlement o liga a uma Charge. Status: `unreconciled` → `par
 (+ `ignored` para movimentos postos de parte, `reversed` para estornos). Schema:
 `finance.bank_transaction`. _Avoid_: payment, movement, transação bancária.
 
-**Bank import batch:** Lote de importação de um extrato (.xls/.xlsx) para um `bank_account` (preview +
-commit). Cada batch agrupa as transações importadas de uma vez e guarda `rows_total`,
+**Bank import batch:** Lote de importação de um extrato (.xls/.xlsx) para um `bank_account`
+(preview + commit). Cada batch agrupa as transações importadas de uma vez e guarda `rows_total`,
 `rows_imported` e `rows_skipped`. A deduplicação faz-se pelo `import_hash` de cada
 `bank_transaction`, único por conta bancária - se o hash já existe, a linha é ignorada
 (idempotente). Schema: `finance.bank_import_batch`. PT: "lote de importação". _Avoid_: upload, file
 import.
+
+**Bank connection:** Ligação de um `bank_account` ao banco via Enable Banking (PSD2), autorizada
+pelo administrador na app do banco e válida até `valid_until` (até 180 dias). Serve para buscar os
+movimentos sem descarregar o extrato; entram pela mesma pré-visualização e pelo mesmo `import_hash`
+da importação por ficheiro. Schema: `finance.bank_connection`, fora do log de auditoria. PT:
+"ligação ao banco". Ver [ADR 0043](docs/adr/0043-open-banking-enable-banking.md). _Avoid_: sync,
+integração bancária.
 
 **Bank reversal:** Anulação de um `bank_transaction` conciliado (estorno bancário, duplicado
 identificado). Cascata em TypeScript: reverte todos os settlements ativos ligados à transação (o que

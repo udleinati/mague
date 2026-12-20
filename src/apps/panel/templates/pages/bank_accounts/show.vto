@@ -2,6 +2,7 @@
 
 <div class="max-w-6xl">
   {{ set isCash = account.kind === "cash" }}
+  {{ set obUntil = openBanking.validUntil |> formatDate }}
   {{ layout "partials/page_header.vto" {
     title: (isCash ? "💵 " : "🏦 ") + account.bankName,
     scale: "detail",
@@ -16,6 +17,7 @@
       account.accountName ? { value: account.accountName, plain: true } : null,
       account.iban && !isCash ? { value: account.iban, plain: true } : null,
       account.accountHolder && !isCash ? { label: "Titular", value: account.accountHolder } : null,
+      openBanking.linked && !isCash ? { label: "Ligada ao banco até", value: obUntil, plain: true } : null,
     ]
   } }}
     <a href="/admin/c/{{ currentCondominiumId }}/bank-accounts/{{ account.id }}/edit" class="btn btn-sm">Editar</a>
@@ -23,7 +25,20 @@
       <button type="button" onclick="document.getElementById('manual_tx_modal').showModal()" class="btn btn-sm btn-primary">+ Adicionar movimento</button>
     {{ else }}
       <button type="button" onclick="document.getElementById('manual_tx_modal').showModal()" class="btn btn-sm">+ Movimento manual</button>
-      <button type="button" onclick="document.getElementById('import_modal').showModal()" class="btn btn-sm btn-primary">Importar extrato</button>
+      {{# Ligação ao banco via Enable Banking (ADR 0043): renova nos últimos 14 dias. #}}
+      {{ if openBanking.configured }}
+        {{ if !openBanking.linked || openBanking.renewSoon }}
+          <form method="post" action="/admin/c/{{ currentCondominiumId }}/bank-accounts/{{ account.id }}/open-banking/link">
+            <button type="submit" class="btn btn-sm">{{ openBanking.validUntil ? "Renovar ligação ao banco" : "Ligar ao banco" }}</button>
+          </form>
+        {{ /if }}
+        {{ if openBanking.linked }}
+          <form method="post" action="/admin/c/{{ currentCondominiumId }}/bank-accounts/{{ account.id }}/open-banking/preview" onsubmit="window.__progress && window.__progress.start()">
+            <button type="submit" class="btn btn-sm btn-primary">Buscar movimentos do banco</button>
+          </form>
+        {{ /if }}
+      {{ /if }}
+      <button type="button" onclick="document.getElementById('import_modal').showModal()" class="btn btn-sm {{ if !openBanking.linked }}btn-primary{{ /if }}">Importar extrato</button>
     {{ /if }}
   {{ /layout }}
 

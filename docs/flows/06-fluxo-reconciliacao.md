@@ -47,7 +47,8 @@ movimentos).
 
 Importação de extrato, em dois passos, na página da conta (`/admin/c/:cid/bank-accounts/:id`):
 
-1. `POST /bank-accounts/:bankAccountId/import/preview` (multipart, campo `file`): lê o extrato (.xls do banco ou .xlsx) com
+1. `POST /bank-accounts/:bankAccountId/import/preview` (multipart, campo `file`): lê o extrato (.xls
+   do banco ou .xlsx) com
    [libs/bank_import/novo_banco.ts](../../src/apps/api/libs/bank_import/novo_banco.ts) e devolve as
    linhas com `import_hash` e `is_duplicate`. Não grava nada.
 2. `POST /bank-accounts/:bankAccountId/import/commit` com `{ rows, filename? }`: recalcula os
@@ -58,6 +59,14 @@ O hash é o SHA-256 de `bank_account_id|transaction_date|amount|description|bala
 no lugar de um saldo nulo ([libs/bank_import/hash.ts](../../src/apps/api/libs/bank_import/hash.ts));
 o saldo distingue dois movimentos iguais no mesmo dia. A constraint `bank_tx_import_hash_unique`
 (`bank_account_id`, `import_hash`) é a garantia na base de dados.
+
+Ligação ao banco, em vez do ficheiro ([ADR 0043](../adr/0043-open-banking-enable-banking.md)):
+"Ligar ao banco" autoriza a conta na app do banco via Enable Banking e grava um `bank_connection`.
+"Buscar movimentos do banco" (`POST /bank-accounts/:bankAccountId/open-banking/preview`) pede os
+movimentos desde o último importado, reconstrói o saldo após cada um
+([libs/open_banking/rows.ts](../../src/apps/api/libs/open_banking/rows.ts)) e devolve a mesma
+pré-visualização; o commit é o mesmo `/import/commit`, por isso o `import_hash` deteta duplicados
+entre as duas origens.
 
 Registo manual, o caminho das contas `cash`: `POST /bank_transactions` com `bankAccountId`,
 `transactionDate` e `amount` com sinal. Nenhum dos dois caminhos lança no ledger nem cria
@@ -195,8 +204,9 @@ dívida com `due_date` até essa data; sem data de corte, nada é vencido
 ## Limites conhecidos
 
 - Não há conciliação automática: as palavras-chave só sugerem.
-- A importação aceita um único formato (o extrato NovoBanco, .xls ou .xlsx, lido por `novo_banco.ts`); `bank_account.csv_config`
-  é guardado mas não é usado.
+- A importação aceita um único formato (o extrato NovoBanco, .xls ou .xlsx, lido por
+  `novo_banco.ts`); `bank_account.csv_config` é guardado mas não é usado. A ligação ao banco só
+  funciona com o Novo Banco.
 - Não existe endpoint para editar ou eliminar um movimento, nem para reverter um settlement isolado:
   a reversão é sempre do movimento inteiro.
 

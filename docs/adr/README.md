@@ -36,15 +36,16 @@ cada um dizem o que procurar num diff.
 
 ## Domínio financeiro
 
-| ADR                                                           | Decisão                                                                            |
-| ------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| [0001](0001-financial-cascade-split.md)                       | Ledger de charge/settlement por triggers; state machine e algoritmos em TypeScript |
-| [0010](0010-quota-rounding-big-unit.md)                       | Quotas por permilagem: a big unit absorve o diff de arredondamento                 |
-| [0028](0028-billing-reminder.md)                              | Lembrete de cobrança: atraso face à conciliação, guard de 3 dias, cooldown de 14   |
-| [0035](0035-auto-offset-ordering-distinct-from-allocation.md) | Ordem do auto-offset é distinta da prioridade de imputação                         |
-| [0037](0037-charge-effective-status.md)                       | Estado efetivo da charge: fonte única da regra do "Vencido"                        |
-| [0039](0039-payment-plan.md)                                  | Plano de pagamento: anotação informativa, com filtros e colunas nos lembretes      |
-| [0041](0041-assembly-budget-execution-imputation.md)          | Execução do orçamento: imputação da despesa, gasto líquido e reforço do FCR        |
+| ADR                                                           | Decisão                                                                               |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| [0001](0001-financial-cascade-split.md)                       | Ledger de charge/settlement por triggers; state machine e algoritmos em TypeScript    |
+| [0010](0010-quota-rounding-big-unit.md)                       | Quotas por permilagem: a big unit absorve o diff de arredondamento                    |
+| [0028](0028-billing-reminder.md)                              | Lembrete de cobrança: atraso face à conciliação, guard de 3 dias, cooldown de 14      |
+| [0035](0035-auto-offset-ordering-distinct-from-allocation.md) | Ordem do auto-offset é distinta da prioridade de imputação                            |
+| [0037](0037-charge-effective-status.md)                       | Estado efetivo da charge: fonte única da regra do "Vencido"                           |
+| [0039](0039-payment-plan.md)                                  | Plano de pagamento: anotação informativa, com filtros e colunas nos lembretes         |
+| [0041](0041-assembly-budget-execution-imputation.md)          | Execução do orçamento: imputação da despesa, gasto líquido e reforço do FCR           |
+| [0043](0043-open-banking-enable-banking.md)                   | Ligação ao banco: callback fixo com `state` assinado e saldo reconstruído para o hash |
 
 Os fluxos passo a passo (quotas, despesas, FCR, conciliação, imputação) estão em
 [`docs/flows/`](../flows/).

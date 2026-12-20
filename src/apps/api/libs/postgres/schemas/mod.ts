@@ -38,6 +38,7 @@ import { document } from "./document.ts";
 import { pathology, pathologyUnit } from "./pathology.ts";
 import { paymentPlan } from "./payment_plan.ts";
 import { apiKey } from "./api_key.ts";
+import { bankConnection } from "./bank_connection.ts";
 import { attachment } from "./attachment.ts";
 import {
   assemblyAgendaItemRelations,
@@ -271,6 +272,7 @@ export const schema = {
   pathologyUnit,
   paymentPlan,
   apiKey,
+  bankConnection,
   unitRelations,
   unitOccupantRelations,
   occupantRelations,

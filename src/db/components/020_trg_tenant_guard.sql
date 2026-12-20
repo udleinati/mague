@@ -125,6 +125,7 @@ BEGIN
                 'reported_by_occupant_id=core.occupant']),
             ('core.ticket_comment', ARRAY['ticket_id=core.ticket']),
             ('core.unit_occupant', ARRAY['unit_id=core.unit', 'occupant_id=core.occupant']),
+            ('finance.bank_connection', ARRAY['bank_account_id=finance.bank_account']),
             ('finance.bank_import_batch', ARRAY['bank_account_id=finance.bank_account']),
             ('finance.bank_transaction', ARRAY['bank_account_id=finance.bank_account',
                 'import_batch_id=finance.bank_import_batch',
