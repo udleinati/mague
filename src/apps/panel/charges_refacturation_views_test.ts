@@ -5,7 +5,7 @@
 // vencimento obrigatório e já preenchido, e uma listagem em que o código da
 // cobrança abre a cobrança e a fração abre a fração.
 
-import { assertStringIncludes } from "@std/assert";
+import { assert, assertStringIncludes } from "@std/assert";
 import { render } from "./render.ts";
 import { testAdminNav } from "./_admin_nav_fixture.ts";
 
@@ -110,4 +110,22 @@ Deno.test("refaturação: sem refaturações, diz-se em vez de mostrar tabela va
     showCtx({ refacturations: [], refacturedTotal: 0, refacturable: 50000 }),
   );
   assertStringIncludes(html, "Ainda não há refaturações para esta despesa");
+});
+
+Deno.test("refaturação: cancelada lê-se como cancelada e não conta como emitida", async () => {
+  // Regressão: caía no "Aberto" por omissão. Depois de corrigir uma refaturação
+  // à fração errada, o ecrã mostrava duas ativas e parecia cobrança em dobro.
+  const html = await render(
+    "pages/charges/show.vto",
+    showCtx({
+      refacturations: [
+        refacturation({ id: "ch_wrong", code: "R000N1", status: "cancelled", openAmount: 0 }),
+        refacturation({ id: "ch_right", code: "R000N3", status: "paid", settledAmount: 10000 }),
+      ],
+    }),
+  );
+  const row = html.slice(html.indexOf("R000N1"), html.indexOf("R000N3"));
+  assertStringIncludes(row, "Cancelado");
+  assert(!row.includes("Aberto"), "cancelada não pode aparecer como Aberto");
+  assertStringIncludes(html, "1 emitida(s)");
 });

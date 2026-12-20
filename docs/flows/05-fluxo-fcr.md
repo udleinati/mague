@@ -127,8 +127,8 @@ ligado à transferência nem à despesa: `assembly_agenda_item.ref_type` só ace
 - **Quota liquidada por offset.** Um settlement `charge_offset` (crédito da fração contra a quota)
   move só `2782` e `2111`, sem perna bancária: a parte FCR dessa quota não passa para `122`. O
   excedente que deu origem a um `credit_balance` entrou todo em `121`.
-- **Quota anulada.** `fn_charge_au` debita `721` pelo valor em aberto e credita `2111`; a linha
-  `723` da criação não é revertida.
+- **Quota anulada.** `fn_charge_au` inverte as linhas da criação: debita `721` e `723` e credita
+  `2111`.
 - **Condomínio sem lançamentos.** Não tem linha em `v_bank_balance`; o handler trata as duas bolsas
   como zero.
 - **Ano fiscal fechado.** Uma transferência com data num ano `closed` em `finance.fiscal_year` é

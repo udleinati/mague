@@ -31,7 +31,8 @@ e `EXECUTE FUNCTION finance.fn_x()` nos triggers.
 - `fn_charge_bu` (BEFORE UPDATE) - recusa cancelar uma charge com settlements ativos; ao cancelar,
   zera `amount`, `open_amount` e `settled_amount`.
 - `fn_charge_au` (AFTER UPDATE) - quando uma charge `nature='debit'` passa a `cancelled`, emite o
-  lançamento inverso (`charge_cancelled`) pelo `open_amount` que tinha. Uma charge a crédito não
+  inverso das linhas que a própria charge lançou (`charge_cancelled`), por conta. Não recalcula as
+  contas: assim a rubrica herdada e a repartição FCR ficam sempre a zero. Uma charge a crédito não
   lançou nada na criação e não tem nada a anular.
 - `fn_charge_amount_adjust_ledger` (AFTER UPDATE OF `original_amount`) - emite o delta
   (`charge_amount_adjusted`) quando o valor de uma charge payable é editado. Não atua em

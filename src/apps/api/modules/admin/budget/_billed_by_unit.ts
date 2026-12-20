@@ -1,9 +1,10 @@
 // Soma real cobrada por fração de um budget (charges já geradas). Fonte única
 // para o mapa de quotas pós-geração: o que está em finance.charge, não a
-// previsão pro-rata da view. billed = Σ original_amount; periods = nº de
-// competências distintas (meses no principal, prestações no suplementar).
+// previsão pro-rata da view. Canceladas não contam. billed = Σ original_amount;
+// periods = nº de competências distintas (meses no principal, prestações no
+// suplementar).
 
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 import type { Postgres } from "$api/libs/postgres/postgres.ts";
 import { schema } from "$api/libs/postgres/schemas/mod.ts";
 
@@ -26,6 +27,7 @@ export async function loadBilledByUnit(
       .where(and(
         eq(schema.charge.sourceType, "budget"),
         eq(schema.charge.sourceId, budgetId),
+        ne(schema.charge.status, "cancelled"),
       ))
       .groupBy(schema.charge.unitId)
   );

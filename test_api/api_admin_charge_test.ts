@@ -902,6 +902,41 @@ describe("admin charges - CRUD + filters", () => {
     assertEquals(e.statusCode, 400);
   });
 
+  it("createRefacturations - refaturação cancelada devolve o valor ao disponível", async () => {
+    // Refaturar à fração errada corrige-se cancelando e criando outra: se a
+    // cancelada continuasse a contar, a despesa nunca mais se refaturava por inteiro.
+    const { data: source } = await client.admin.createCharge(
+      {
+        kind: "payable",
+        chargeType: "expense",
+        description: "Source refaturada à fração errada",
+        issueDate: "2032-03-15",
+        dueDate: "2032-04-30",
+        competencePeriod: "2032-03-01",
+        amountCents: 10000,
+      },
+      { headers: hdr() },
+    );
+    const { data: wrong } = await client.admin.createRefacturations(
+      String(source.id),
+      { allocations: [{ unitId: unit.id, amountCents: 6000 }], dueDate: "2032-04-30" },
+      { headers: hdr() },
+    );
+    await client.admin.cancelCharge(
+      String(wrong.charges[0].id),
+      { reason: "Refaturada à fração errada" },
+      { headers: hdr() },
+    );
+
+    const { data: right, status } = await client.admin.createRefacturations(
+      String(source.id),
+      { allocations: [{ unitId: unit.id, amountCents: 10000 }], dueDate: "2032-04-30" },
+      { headers: hdr() },
+    );
+    assertEquals(status, 201);
+    assertEquals(right.remaining_cents, 0);
+  });
+
   it("teardown - apaga condomínio", async () => {
     await fx.cleanup();
   });

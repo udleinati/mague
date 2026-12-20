@@ -432,6 +432,29 @@ describe("admin budgets", () => {
     assertEquals(u0.identifier, null);
   });
 
+  it("getBudgetQuotaMap - quota cancelada sai do cobrado", async () => {
+    // O mapa pós-geração é o que está a ser cobrado; uma quota anulada já não está.
+    const before = await client.admin.getBudgetQuotaMap(createdBudget.id, { headers: hdr() });
+    const { data: charges } = await client.admin.listCharges(
+      { sourceId: createdBudget.id },
+      { headers: hdr() },
+    );
+    const quota = charges.find((c) => c.status !== "paid" && c.status !== "cancelled")!;
+    await client.admin.cancelCharge(
+      String(quota.id),
+      { reason: "Quota anulada no teste" },
+      { headers: hdr() },
+    );
+    const after = await client.admin.getBudgetQuotaMap(createdBudget.id, { headers: hdr() });
+
+    const unitOf = (res: typeof before) => res.data.units.find((u) => u.unitId === quota.unitId)!;
+    assertEquals(
+      unitOf(after).annualTotalCents,
+      unitOf(before).annualTotalCents - quota.originalAmount,
+    );
+    assertEquals(unitOf(after).monthlyTotalCents, unitOf(before).monthlyTotalCents);
+  });
+
   // ── Marcação manual "não aprovado" (draft <-> not_approved) ──────────────
   // Proposta alternativa preterida: o admin marca à mão (não é a assembleia).
   // Reversível e, ao contrário do aprovado, ainda apagável.

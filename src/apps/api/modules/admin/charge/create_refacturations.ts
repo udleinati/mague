@@ -61,7 +61,7 @@ export const createRefacturations = async (ctx: Context, postgres: Postgres) => 
         )).for("update");
       const locked = findEntityOrFail(row, "Cobrança");
 
-      // Refaturável = originalAmount - já refaturado antes.
+      // Refaturável = originalAmount - já refaturado antes (canceladas não contam).
       const prevRefact = await tx.query.charge.findMany({
         columns: { originalAmount: true },
         where: (e, ops) =>
@@ -70,6 +70,7 @@ export const createRefacturations = async (ctx: Context, postgres: Postgres) => 
             ops.eq(e.chargeType, "refacturation"),
             ops.eq(e.sourceType, "refacturation"),
             ops.eq(e.sourceId, chargeId),
+            ops.ne(e.status, "cancelled"),
           ),
       });
 
