@@ -273,9 +273,10 @@ caracteres, gravada em `cancellation_reason`) e aceita charges `open`, `partial`
 devolve `409 CHARGE_HAS_BANK_SETTLEMENTS` (reverte-se o movimento na conciliação). Numa transação, o
 handler reverte os offsets da charge (a outra ponta volta a ficar em aberto), cancela a charge e
 volta a aplicar o auto-offset às charges que ficaram livres. `finance.fn_charge_bu` põe os montantes
-a zero; `finance.fn_charge_au` emite `charge_cancelled` pelo valor que estava em aberto: Dr `721` /
-Cr `2111` na quota ordinária (sem linha `723`), Dr `722` / Cr `2112` na extraordinária. Uma charge a
-crédito (`credit_adjustment`) não lançou nada ao nascer e o cancelamento também não lança.
+a zero; `finance.fn_charge_au` emite `charge_cancelled` com o inverso das linhas da criação: Dr
+`721` e Dr `723` (parte FCR) / Cr `2111` na quota ordinária, Dr `722` / Cr `2112` na extraordinária.
+Uma charge a crédito (`credit_adjustment`) não lançou nada ao nascer e o cancelamento também não
+lança.
 
 ## Recibo
 

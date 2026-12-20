@@ -76,19 +76,19 @@ As contas são resolvidas por `finance.fn_charge_account` e `finance.fn_counterp
 - **Refaturação**: `2113`, a conta a receber de refaturações.
 - **Banco**: `121`. Uma despesa não tem parte FCR, por isso nunca toca na `122`.
 
-| Evento                                 | `entry_type`             | Débito                   | Crédito                    | Valor                           |
-| -------------------------------------- | ------------------------ | ------------------------ | -------------------------- | ------------------------------- |
-| Criar despesa (`nature='debit'`)       | `charge_created`         | conta da despesa         | `2211`                     | `original_amount`               |
-| Editar o valor (subida)                | `charge_amount_adjusted` | conta da despesa         | `2211`                     | diferença                       |
-| Editar o valor (descida)               | `charge_amount_adjusted` | `2211`                   | conta da despesa           | diferença                       |
-| Cancelar despesa                       | `charge_cancelled`       | `2211`                   | conta da despesa           | `open_amount` antes de cancelar |
-| Pagar (movimento de saída)             | `bank_reconciliation`    | conta da despesa         | `121`                      | valor do settlement             |
-| Reverter o pagamento                   | `settlement_reversed`    | `121`                    | conta da despesa           | valor do settlement             |
-| Criar refaturação                      | `charge_created`         | `2113`                   | conta da despesa de origem | valor refaturado                |
-| Fração paga a refaturação              | `bank_reconciliation`    | `121`                    | `2113`                     | valor do settlement             |
-| Cancelar refaturação                   | `charge_cancelled`       | `7888`                   | `2113`                     | `open_amount` antes de cancelar |
-| Devolução do fornecedor (entrada)      | `bank_reconciliation`    | `121`                    | conta da charge de crédito | valor do settlement             |
-| Compensar nota de crédito com a fatura | `settlement_applied`     | conta da nota de crédito | conta da fatura            | valor do settlement             |
+| Evento                                 | `entry_type`             | Débito                     | Crédito                    | Valor                           |
+| -------------------------------------- | ------------------------ | -------------------------- | -------------------------- | ------------------------------- |
+| Criar despesa (`nature='debit'`)       | `charge_created`         | conta da despesa           | `2211`                     | `original_amount`               |
+| Editar o valor (subida)                | `charge_amount_adjusted` | conta da despesa           | `2211`                     | diferença                       |
+| Editar o valor (descida)               | `charge_amount_adjusted` | `2211`                     | conta da despesa           | diferença                       |
+| Cancelar despesa                       | `charge_cancelled`       | `2211`                     | conta da despesa           | `open_amount` antes de cancelar |
+| Pagar (movimento de saída)             | `bank_reconciliation`    | conta da despesa           | `121`                      | valor do settlement             |
+| Reverter o pagamento                   | `settlement_reversed`    | `121`                      | conta da despesa           | valor do settlement             |
+| Criar refaturação                      | `charge_created`         | `2113`                     | conta da despesa de origem | valor refaturado                |
+| Fração paga a refaturação              | `bank_reconciliation`    | `121`                      | `2113`                     | valor do settlement             |
+| Cancelar refaturação                   | `charge_cancelled`       | conta da despesa de origem | `2113`                     | valor refaturado                |
+| Devolução do fornecedor (entrada)      | `bank_reconciliation`    | `121`                      | conta da charge de crédito | valor do settlement             |
+| Compensar nota de crédito com a fatura | `settlement_applied`     | conta da nota de crédito   | conta da fatura            | valor do settlement             |
 
 Charges `nature='credit'` não lançam na criação (`fn_charge_ai` sai logo). `charge_created` usa
 `issue_date` como `entry_date`; os lançamentos de settlement usam `settlement_date`; edições,
@@ -216,7 +216,7 @@ com `{ allocations: [{ unitId, amountCents, description? }], issueDate?, dueDate
 1. A despesa de origem tem de existir no condomínio e ser `payable` (`400 INVALID_KIND`). O estado
    não conta: pode estar em aberto, parcial ou paga.
 2. Disponível = `original_amount` da origem (não o `open_amount`) menos a soma de `original_amount`
-   das refaturações já criadas para essa origem. Se a soma do pedido excede o disponível:
+   das refaturações não canceladas dessa origem. Se a soma do pedido excede o disponível:
    `400 REFACTURATION_EXCEEDS_TOTAL`.
 3. `dueDate` é obrigatório. As frações têm de pertencer ao condomínio.
 4. Numa transação, insere uma charge por fração com `account_id` e `competence_period` iguais aos da
@@ -317,8 +317,6 @@ quando as duas têm a mesma rubrica. O resto da fatura paga-se depois pelo fluxo
   `core.recurring_template` como texto sem chave estrangeira.
 - A geração recorrente não é agendada; depende de o administrador a invocar.
 - Nenhum relatório abate as refaturações à despesa de origem. O abatimento existe só no ledger.
-- Cancelar uma refaturação lança Dr `7888` / Cr `2113`, sem repor a conta de gasto creditada na
-  criação, e o valor cancelado continua a contar como já refaturado no cálculo do disponível.
 - A nota de crédito sem movimento bancário não tem ecrã no painel nem compensação automática.
 
 ## Referências

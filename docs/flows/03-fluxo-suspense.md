@@ -76,12 +76,12 @@ As funções de mapeamento reconhecem o tipo `unclassified`, mas nenhum handler 
 charges desse tipo e nenhum teste as cobre. `POST /charges` aceita-o porque `chargeType` é texto
 livre. Criada assim, a charge produz estas linhas (cêntimos, charge de 5000):
 
-| Passo                                                | Débito      | Crédito          |
-| ---------------------------------------------------- | ----------- | ---------------- |
-| INSERT da charge (`nature='debit'`, qualquer `kind`) | `2789` 5000 | `BANK_ONLY` 5000 |
-| `bank_reconciliation` com um movimento de entrada    | `121` 5000  | `2789` 5000      |
-| `bank_reconciliation` com um movimento de saída      | `2789` 5000 | `121` 5000       |
-| Anulação da charge ainda em aberto                   | `7888` 5000 | `2789` 5000      |
+| Passo                                                | Débito           | Crédito          |
+| ---------------------------------------------------- | ---------------- | ---------------- |
+| INSERT da charge (`nature='debit'`, qualquer `kind`) | `2789` 5000      | `BANK_ONLY` 5000 |
+| `bank_reconciliation` com um movimento de entrada    | `121` 5000       | `2789` 5000      |
+| `bank_reconciliation` com um movimento de saída      | `2789` 5000      | `121` 5000       |
+| Anulação da charge ainda em aberto                   | `BANK_ONLY` 5000 | `2789` 5000      |
 
 `BANK_ONLY` é escrito tal e qual em `finance.ledger.account_code`; não é uma conta do plano.
 

@@ -3,7 +3,8 @@
 // Devolve os 3 KPIs de dashboard que dependem de iterar todas as receivables:
 //   - paidThisMonthCents: Σ original_amount onde competence_period começa em
 //     `month` E status='paid' E nature='debit' E unit_id IS NOT NULL
-//   - totalIssued: count de receivables (debit, scope!='condominium') do `year`
+//   - totalIssued: count de receivables (debit, scope!='condominium', não
+//     canceladas) do `year`
 //   - totalPaidCount: subset com status='paid'
 //
 // `collectionRate` é derivado client-side: totalPaidCount / totalIssued × 100.
@@ -48,6 +49,7 @@ export const dashboardMetrics = async (ctx: Context, postgres: Postgres) => {
       WHERE condominium_id = ${condominiumId}
         AND kind = 'receivable'
         AND nature = 'debit'
+        AND status <> 'cancelled'
         AND scope <> 'condominium'
         AND unit_id IS NOT NULL
         AND EXTRACT(YEAR FROM issue_date)::int = ${year}
