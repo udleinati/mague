@@ -1,20 +1,13 @@
-// Motor partilhado do relatório por Ata (lista + detalhe).
-//
-// A Ata liga-se ao dinheiro por um único ponto: `assembly_agenda_item` com
-// `ref_type='budget'` (o ponto "aprovação do orçamento"). A partir do
-// orçamento, os dois lados:
+// Leituras partilhadas por "Execução do orçamento" (por ano) e "Execução por
+// Ata". A partir do orçamento, os dois lados:
 //
 //   RECEITA - quotas geradas por esse orçamento. Ligação exata:
 //             charge.source_type='budget' AND source_id=budget.id.
-//   DESPESA - não tem ligação nativa. Imputa-se por:
-//             1. charge.budget_id = budget.id       (etiqueta manual)
-//             2. rubrica do orçamento + ano         (inferência, quando budget_id é NULL)
-//             A inferência é AMBÍGUA se a mesma rubrica pertence a dois
-//             orçamentos do mesmo ano ligados a Atas - nesse caso a despesa
-//             fica marcada e a etiqueta manual é a saída.
+//   DESPESA - sem ligação nativa: etiqueta ou inferência (ver _impute.ts).
 
 import { sql } from "drizzle-orm";
 import type { Postgres } from "$api/libs/postgres/postgres.ts";
+import type { BudgetLineRow, BudgetRow, PayableRow } from "./_budget_execution.ts";
 
 /** Lista de valores para `IN (...)` em SQL cru - um placeholder por item. */
 const inList = (values: string[]) => sql.join(values.map((v) => sql`${v}`), sql`, `);
@@ -31,37 +24,6 @@ export interface AgendaRefRow extends Record<string, unknown> {
   subject: string;
   approved: boolean | null;
   budget_id: string;
-  budget_year: string;
-  budget_type: string;
-  budget_status: string;
-  installments: number | null;
-  approved_at: string | null;
-}
-
-export interface BudgetLineRow extends Record<string, unknown> {
-  budget_id: string;
-  account_id: string;
-  account_code: string;
-  account_name: string;
-  annual_amount: number;
-}
-
-export interface PayableRow extends Record<string, unknown> {
-  id: string;
-  code: string | null;
-  description: string;
-  invoice_number: string | null;
-  account_id: string | null;
-  account_code: string | null;
-  account_name: string | null;
-  budget_id: string | null;
-  competence_period: string;
-  due_date: string | null;
-  status: string;
-  original_amount: number;
-  settled_amount: number;
-  open_amount: number;
-  supplier_name: string | null;
 }
 
 export interface QuotaUnitRow extends Record<string, unknown> {
@@ -74,7 +36,24 @@ export interface QuotaUnitRow extends Record<string, unknown> {
   open_cents: number;
 }
 
-/** Pontos da ordem do dia que apontam a um orçamento, com a Ata e o orçamento. */
+/** Todos os orçamentos do condomínio: a imputação precisa de saber quem mais disputa a rubrica. */
+export function loadBudgets(postgres: Postgres, condominiumId: string) {
+  return postgres.query((db) =>
+    db.execute<BudgetRow>(sql`
+      SELECT b.id, b.year, b.type, b.status, b.notes, b.installments,
+             b.approved_at::text AS approved_at,
+             COALESCE((
+               SELECT SUM(t.amount_cents) FROM finance.fcr_transfer t WHERE t.budget_id = b.id
+             ), 0)::int AS fcr_reinforcement_cents
+      FROM core.budget b
+      WHERE b.condominium_id = ${condominiumId}
+        AND b.deleted_at IS NULL
+      ORDER BY b.year, b.type, b.approved_at, b.id
+    `)
+  );
+}
+
+/** Pontos da ordem do dia que apontam a um orçamento, com a respetiva Ata. */
 export function loadAgendaRefs(postgres: Postgres, condominiumId: string) {
   return postgres.query((db) =>
     db.execute<AgendaRefRow>(sql`
@@ -88,12 +67,7 @@ export function loadAgendaRefs(postgres: Postgres, condominiumId: string) {
              ai.sequence,
              ai.subject,
              ai.approved,
-             b.id                    AS budget_id,
-             b.year                  AS budget_year,
-             b.type                  AS budget_type,
-             b.status                AS budget_status,
-             b.installments,
-             b.approved_at::text     AS approved_at
+             b.id                    AS budget_id
       FROM core.assembly_agenda_item ai
       JOIN core.assembly a ON a.id = ai.assembly_id
       JOIN core.budget b   ON b.id = ai.ref_id AND b.condominium_id = a.condominium_id
@@ -122,35 +96,48 @@ export function loadBudgetLines(postgres: Postgres, budgetIds: string[]) {
   );
 }
 
-/** Despesas candidatas: etiquetadas OU na rubrica+ano de algum orçamento. */
+/**
+ * Despesas dos anos pedidos, mais as etiquetadas com estes orçamentos noutro ano.
+ * Refaturações e devoluções vêm somadas na despesa de origem; um crédito sem
+ * origem conhecida sai em linha própria.
+ */
 export function loadPayables(
   postgres: Postgres,
   condominiumId: string,
   budgetIds: string[],
-  accountIds: string[],
   years: string[],
 ) {
-  if (budgetIds.length === 0) return Promise.resolve([] as PayableRow[]);
-  const accountFilter = accountIds.length > 0 && years.length > 0
-    ? sql`OR (c.budget_id IS NULL AND c.account_id IN (${inList(accountIds)})
-              AND TO_CHAR(c.competence_period, 'YYYY') IN (${inList(years)}))`
-    : sql``;
+  if (years.length === 0) return Promise.resolve([] as PayableRow[]);
+  const tagged = budgetIds.length > 0 ? sql`OR c.budget_id IN (${inList(budgetIds)})` : sql``;
   return postgres.query((db) =>
     db.execute<PayableRow>(sql`
-      SELECT c.id, c.code, c.description, c.invoice_number,
+      SELECT c.id, c.code, c.description, c.invoice_number, c.nature,
              c.account_id, coa.code AS account_code, coa.name AS account_name,
              c.budget_id,
              c.competence_period::text AS competence_period,
              c.due_date::text          AS due_date,
              c.status, c.original_amount, c.settled_amount, c.open_amount,
+             COALESCE(back.refactured_cents, 0)::int AS refactured_cents,
+             COALESCE(back.refunded_cents, 0)::int   AS refunded_cents,
              s.name AS supplier_name
       FROM finance.charge c
       LEFT JOIN finance.chart_of_account coa ON coa.id = c.account_id
       LEFT JOIN core.supplier s ON s.id = c.supplier_id
+      LEFT JOIN (
+        SELECT r.source_id,
+               SUM(r.original_amount) FILTER (WHERE r.source_type = 'refacturation') AS refactured_cents,
+               SUM(r.original_amount) FILTER (WHERE r.source_type = 'supplier_refund') AS refunded_cents
+        FROM finance.charge r
+        WHERE r.condominium_id = ${condominiumId}
+          AND r.source_type IN ('refacturation', 'supplier_refund')
+          AND r.status <> 'cancelled'
+        GROUP BY r.source_id
+      ) back ON back.source_id = c.id
       WHERE c.condominium_id = ${condominiumId}
         AND c.kind = 'payable'
         AND c.status <> 'cancelled'
-        AND (c.budget_id IN (${inList(budgetIds)}) ${accountFilter})
+        AND c.source_type IS DISTINCT FROM 'supplier_refund'
+        AND (TO_CHAR(c.competence_period, 'YYYY') IN (${inList(years)}) ${tagged})
       ORDER BY c.competence_period, c.code
     `)
   );

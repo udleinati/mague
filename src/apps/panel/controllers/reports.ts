@@ -3,11 +3,15 @@
 //
 //   GET reports/movements            → extrato anual das bolsas (121 + 122)
 //   GET reports/cashflow             → previsão de entradas/saídas
+//   GET reports/budget-execution     → execução do orçamento do ano por rubrica
 //   GET reports/assemblies           → execução orçamental por Ata
 //   GET reports/assemblies/:id       → detalhe de uma Ata
 
 import { render } from "$panel/render.ts";
 import { client } from "$panel/client.ts";
+import type { BudgetExecutionExpense } from "$shared/client/admin/report.ts";
+import { formatDate } from "$shared/format/mod.ts";
+import { cashInOut } from "$shared/ledger/cash_in_out.ts";
 
 const MONTH_LABELS = [
   "Janeiro",
@@ -30,6 +34,13 @@ function monthLabel(month: string | null): string {
   const [y, m] = month.split("-");
   const idx = Number(m) - 1;
   return idx >= 0 && idx < 12 ? `${MONTH_LABELS[idx]} ${y}` : month;
+}
+
+/** No 1.º ano no sistema o saldo só é conhecido a partir da data de abertura. */
+function openingLabel(year: number, openedOn: string | null): string {
+  return openedOn && openedOn !== `${year}-01-01`
+    ? `Saldo de abertura em ${formatDate(openedOn)}`
+    : "Saldo em 1 de Janeiro";
 }
 
 export async function movementsReport(query: {
@@ -57,15 +68,16 @@ export async function movementsReport(query: {
   // (que soma zero no total) aparecia como movimento nulo na coluna filtrada.
   const amountOf = (e: typeof events[number]) =>
     bolsa === "ordinary" ? e.ordinaryCents : bolsa === "fcr" ? e.fcrCents : e.totalCents;
-  const filtered = {
-    inCents: events.reduce((a, e) => a + Math.max(amountOf(e), 0), 0),
-    outCents: events.reduce((a, e) => a + Math.max(-amountOf(e), 0), 0),
-  };
+  const filtered = events.reduce((acc, e) => {
+    const { inCents, outCents } = cashInOut(e.entryType, amountOf(e));
+    return { inCents: acc.inCents + inCents, outCents: acc.outCents + outCents };
+  }, { inCents: 0, outCents: 0 });
 
   return await render("pages/reports/movements.vto", {
     title: "Movimentos do ano",
     section: "report_movements",
     report: data,
+    openingLabel: openingLabel(data.year, data.opening.openedOn),
     months: data.months.map((m) => ({ ...m, label: monthLabel(m.month) })),
     events,
     filterBolsa: bolsa,
@@ -111,6 +123,32 @@ export async function cashflowReport(query: { months?: string }) {
     horizonMonths: Number(months),
     worst,
     hasNegative: worst !== null && worst.closingCents < 0,
+  });
+}
+
+export async function budgetExecutionReport(query: { year?: string }) {
+  const { data } = await client.admin.budgetExecutionReport(
+    query.year ? { year: query.year } : undefined,
+  );
+
+  const budgets = data.budgets.map((b) => {
+    const expensesByLine: Record<string, BudgetExecutionExpense[]> = {};
+    for (const e of b.expenses) {
+      if (e.source !== "ambiguous" && e.lineKey) (expensesByLine[e.lineKey] ??= []).push(e);
+    }
+    return {
+      ...b,
+      expensesByLine,
+      ambiguousExpenses: b.expenses.filter((e) => e.source === "ambiguous"),
+    };
+  });
+
+  return await render("pages/reports/budget_execution.vto", {
+    title: "Execução do orçamento",
+    section: "report_budget_execution",
+    report: data,
+    openingLabel: openingLabel(data.year, data.cash.opening.openedOn).replace("Saldo", "Caixa"),
+    budgets,
   });
 }
 

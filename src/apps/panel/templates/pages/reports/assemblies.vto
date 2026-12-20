@@ -11,7 +11,7 @@
 {{ set _settledStr = _settled |> formatMoney }}
 {{ set _openStr = _open |> formatMoney }}
 {{ set _issuedStr = _issued |> formatMoney }}
-{{ set _actualCaption = "de " + _budgetedStr + " aprovados" }}
+{{ set _actualCaption = "de " + _budgetedStr }}
 {{ set _settledCaption = "de " + _issuedStr + " emitidos" }}
 
 {{ include "partials/page_header.vto" {
@@ -40,7 +40,7 @@
 
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
   {{ include "partials/kpi_card.vto" {
-    tone: "neutral", label: "Orçamentado", value: _budgetedStr, caption: "somatório dos orçamentos aprovados"
+    tone: "neutral", label: "Orçamentado", value: _budgetedStr, caption: "orçamentos aprovados e reforços do FCR"
   } }}
   {{ include "partials/kpi_card.vto" {
     tone: "info", label: "Já gasto", value: _actualStr, caption: _actualCaption, highlightValue: true

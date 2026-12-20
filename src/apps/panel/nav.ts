@@ -196,6 +196,12 @@ const NAV: NavEntryDef[] = [
       label: null,
       items: [
         {
+          label: "Execução do orçamento",
+          section: "report_budget_execution",
+          path: "/reports/budget-execution",
+          aliases: ["orcamento", "execucao", "cumprido", "desvio", "previsto", "gasto", "rubrica"],
+        },
+        {
           label: "Movimentos do ano",
           section: "report_movements",
           path: "/reports/movements",

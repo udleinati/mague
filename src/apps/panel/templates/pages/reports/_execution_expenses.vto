@@ -1,0 +1,32 @@
+{{# Despesas de uma rubrica (ou fora do orçamento): bruto, recuperado e gasto.
+   Recebe: rows, cid, showAccount. #}}
+<table class="table table-xs">
+  <thead>
+    <tr>
+      <th class="pl-8">Despesa</th>
+      <th>Fornecedor</th>
+      {{ if showAccount }}<th>Rubrica</th>{{ /if }}
+      <th>Competência</th>
+      <th class="text-right">Fatura</th>
+      <th class="text-right">Recuperado</th>
+      <th class="text-right">Gasto</th>
+      <th class="text-right pr-4">Por pagar</th>
+    </tr>
+  </thead>
+  <tbody>
+    {{ for e of rows }}
+      <tr>
+        <td class="pl-8 max-w-xs truncate" title="{{ e.description }}">
+          <a href="/admin/c/{{ cid }}/charges/{{ e.id }}" class="link link-hover">{{ if e.code }}<span class="font-mono text-info">{{ e.code }}</span> {{ /if }}{{ e.description }}</a>
+        </td>
+        <td>{{ e.supplierName ?? "-" }}</td>
+        {{ if showAccount }}<td>{{ e.accountName ?? "sem rubrica" }}</td>{{ /if }}
+        <td class="whitespace-nowrap">{{ e.competencePeriod |> formatMonth }}</td>
+        <td class="text-right tabular-nums">{{ if e.grossCents > 0 }}{{ e.grossCents |> formatMoney }}{{ else }}-{{ /if }}</td>
+        <td class="text-right tabular-nums">{{ if e.recoveredCents > 0 }}{{ e.recoveredCents |> formatMoney }}{{ else }}-{{ /if }}</td>
+        <td class="text-right tabular-nums font-medium">{{ e.actualCents |> formatMoney }}</td>
+        <td class="text-right tabular-nums pr-4 {{ if e.openAmountCents > 0 }}text-error{{ /if }}">{{ if e.openAmountCents > 0 }}{{ e.openAmountCents |> formatMoney }}{{ else }}-{{ /if }}</td>
+      </tr>
+    {{ /for }}
+  </tbody>
+</table>

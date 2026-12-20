@@ -8,6 +8,8 @@ export interface FcrTransfer {
   amountCents: number;
   transferDate: string;
   reason: string;
+  /** Orçamento que esta saída do FCR reforça. */
+  budgetId: string | null;
   createdAt: string;
 }
 
@@ -23,6 +25,11 @@ declare module "../admin.ts" {
       },
       requestInit?: RequestInit,
     ): AsyncResult<FcrTransfer>;
+    setFcrTransferBudget(
+      transferId: string,
+      budgetId: string | null,
+      requestInit?: RequestInit,
+    ): AsyncResult<FcrTransfer>;
   }
 }
 
@@ -34,5 +41,11 @@ export function registerFcrTransferMethods(): void {
 
   ManagerResource.prototype.createFcrTransfer = function (body, requestInit) {
     return this.request<FcrTransfer>("POST", "/fcr-transfers", requestInit, body);
+  };
+
+  ManagerResource.prototype.setFcrTransferBudget = function (transferId, budgetId, requestInit) {
+    return this.request<FcrTransfer>("PATCH", `/fcr-transfers/${transferId}/budget`, requestInit, {
+      budgetId,
+    });
   };
 }

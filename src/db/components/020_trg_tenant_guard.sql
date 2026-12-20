@@ -135,6 +135,7 @@ BEGIN
                 'source_id@source_type=budget:core.budget,recurring_template:core.recurring_template,'
                 'refacturation:finance.charge,supplier_refund:finance.charge,'
                 'bank_transaction:finance.bank_transaction,bank_account:finance.bank_account']),
+            ('finance.fcr_transfer', ARRAY['budget_id=core.budget']),
             ('finance.fiscal_year', ARRAY['closed_assembly_id=core.assembly']),
             ('finance.receipt', ARRAY['unit_id=core.unit', 'bank_transaction_id=finance.bank_transaction']),
             ('finance.receipt_skip', ARRAY['unit_id=core.unit', 'bank_transaction_id=finance.bank_transaction']),

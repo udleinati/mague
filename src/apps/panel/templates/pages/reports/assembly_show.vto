@@ -29,6 +29,9 @@
   {{ set _issuedStr = b.quotas.issuedCents |> formatMoney }}
   {{ set _settledStr = b.quotas.settledCents |> formatMoney }}
   {{ set _openStr = b.quotas.openCents |> formatMoney }}
+  {{ set _approvedStr = b.approvedCents |> formatMoney }}
+  {{ set _fcrStr = b.fcrReinforcementCents |> formatMoney }}
+  {{ set _budgetedCaption = b.fcrReinforcementCents > 0 ? (_approvedStr + " aprovados + " + _fcrStr + " do FCR") : "aprovado nesta Ata" }}
   {{ set _execCaption = String(b.executionPct) + "% de " + _budgetedStr }}
   {{ set _collCaption = String(b.quotas.collectionPct) + "% de " + _issuedStr }}
   {{ set _pendingCaption = String(b.quotas.unitsPending) + " de " + String(b.quotas.unitsTotal) + " frações" }}
@@ -45,7 +48,7 @@
 
     <div class="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4 mb-5">
       {{ include "partials/kpi_card.vto" {
-        tone: "neutral", label: "Orçamentado", value: _budgetedStr, caption: "aprovado nesta Ata"
+        tone: "neutral", label: "Orçamentado", value: _budgetedStr, caption: _budgetedCaption
       } }}
       {{ include "partials/kpi_card.vto" {
         tone: "info", label: "Já gasto", value: _actualStr, caption: _execCaption, highlightValue: true
@@ -65,47 +68,10 @@
     {{ layout "partials/table_card.vto" {
       title: "Rubricas do orçamento",
       count: b.lines.length,
-      subtitle: "O que a Ata previu por rubrica e o que já foi lançado nela",
+      subtitle: "Previsto e gasto por rubrica. O gasto já desconta o que foi refaturado ou devolvido",
       wrapperClass: "mb-4"
     } }}
-      <table class="table table-sm">
-        <thead>
-          <tr>
-            <th>Código</th>
-            <th>Rubrica</th>
-            <th class="text-right">Orçamentado</th>
-            <th class="text-right">Efetivado</th>
-            <th class="text-right">Desvio</th>
-            <th class="text-right">Despesas</th>
-          </tr>
-        </thead>
-        <tbody>
-          {{ for l of b.lines }}
-            <tr>
-              <td class="font-mono text-xs text-base-content/60">{{ l.accountCode }}</td>
-              <td>
-                {{ l.accountName }}
-                {{ if l.ambiguous }}
-                  <span class="badge badge-xs badge-warning badge-outline ml-1" title="Esta rubrica pertence a mais do que um orçamento deste ano - as despesas precisam de etiqueta explícita">ambígua</span>
-                {{ /if }}
-              </td>
-              <td class="text-right tabular-nums">{{ l.budgetedCents |> formatMoney }}</td>
-              <td class="text-right tabular-nums">{{ l.actualCents |> formatMoney }}</td>
-              <td class="text-right tabular-nums {{ if l.varianceCents < 0 }}text-error{{ else }}text-success{{ /if }}">{{ l.varianceCents |> formatMoney }}</td>
-              <td class="text-right tabular-nums text-base-content/60">{{ String(l.chargeCount) }}</td>
-            </tr>
-          {{ /for }}
-        </tbody>
-        <tfoot>
-          <tr class="font-semibold">
-            <td colspan="2">Total</td>
-            <td class="text-right tabular-nums">{{ b.budgetedCents |> formatMoney }}</td>
-            <td class="text-right tabular-nums">{{ b.actualCents |> formatMoney }}</td>
-            <td class="text-right tabular-nums {{ if b.varianceCents < 0 }}text-error{{ else }}text-success{{ /if }}">{{ b.varianceCents |> formatMoney }}</td>
-            <td></td>
-          </tr>
-        </tfoot>
-      </table>
+      {{ include "pages/reports/_execution_lines.vto" { b: b, cid: currentCondominiumId } }}
     {{ /layout }}
 
     {{# ── Despesas imputadas ── #}}
@@ -124,14 +90,16 @@
             <th>Fornecedor</th>
             <th>Rubrica</th>
             <th>Competência</th>
-            <th class="text-right">Valor</th>
+            <th class="text-right">Fatura</th>
+            <th class="text-right">Recuperado</th>
+            <th class="text-right">Gasto</th>
             <th class="text-right">Por pagar</th>
             <th>Imputação</th>
           </tr>
         </thead>
         <tbody>
           {{ if b.expenses.length === 0 }}
-            <tr><td colspan="8" class="text-center text-base-content/50 py-8">Ainda não há despesas imputadas a este orçamento.</td></tr>
+            <tr><td colspan="10" class="text-center text-base-content/50 py-8">Ainda não há despesas imputadas a este orçamento.</td></tr>
           {{ /if }}
           {{ for e of b.expenses }}
             <tr class="{{ if e.source === 'ambiguous' }}bg-warning/10{{ /if }}">
@@ -142,8 +110,10 @@
               <td class="text-sm">{{ if e.supplierName }}{{ e.supplierName }}{{ else }}<span class="text-base-content/40">-</span>{{ /if }}</td>
               <td class="text-xs text-base-content/60">{{ e.accountName }}</td>
               <td class="whitespace-nowrap tabular-nums text-sm">{{ e.competencePeriod |> formatMonth }}</td>
-              <td class="text-right tabular-nums">{{ e.originalAmountCents |> formatMoney }}</td>
-              <td class="text-right tabular-nums {{ if e.openAmountCents > 0 }}text-error{{ /if }}">{{ if e.openAmountCents > 0 }}{{ e.openAmountCents |> formatMoney }}{{ else }}<span class="text-base-content/30">-</span>{{ /if }}</td>
+              <td class="text-right tabular-nums whitespace-nowrap">{{ if e.grossCents > 0 }}{{ e.grossCents |> formatMoney }}{{ else }}<span class="text-base-content/30">-</span>{{ /if }}</td>
+              <td class="text-right tabular-nums whitespace-nowrap">{{ if e.recoveredCents > 0 }}{{ e.recoveredCents |> formatMoney }}{{ else }}<span class="text-base-content/30">-</span>{{ /if }}</td>
+              <td class="text-right tabular-nums whitespace-nowrap">{{ e.actualCents |> formatMoney }}</td>
+              <td class="text-right tabular-nums whitespace-nowrap {{ if e.openAmountCents > 0 }}text-error{{ /if }}">{{ if e.openAmountCents > 0 }}{{ e.openAmountCents |> formatMoney }}{{ else }}<span class="text-base-content/30">-</span>{{ /if }}</td>
               <td>
                 {{ if e.source === "tagged" }}
                   <span class="badge badge-xs badge-info badge-outline">Etiquetada</span>

@@ -39,13 +39,13 @@
 
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
   {{ include "partials/kpi_card.vto" {
-    tone: "neutral", label: "Saldo em 1 de Janeiro", value: _openTotal, caption: _openCaption
+    tone: "neutral", label: openingLabel, value: _openTotal, caption: _openCaption
   } }}
   {{ include "partials/kpi_card.vto" {
-    tone: "success", label: "Entradas", value: _inTotal, caption: "tudo o que entrou nas duas bolsas", highlightValue: true
+    tone: "success", label: "Entradas", value: _inTotal, caption: "recebido, sem transferências entre bolsas", highlightValue: true
   } }}
   {{ include "partials/kpi_card.vto" {
-    tone: "error", label: "Saídas", value: _outTotal, caption: "tudo o que saiu das duas bolsas", highlightValue: true
+    tone: "error", label: "Saídas", value: _outTotal, caption: "pago, sem transferências entre bolsas", highlightValue: true
   } }}
   {{ include "partials/kpi_card.vto" {
     tone: "primary", label: "Saldo em 31 de Dezembro", value: _closeTotal, caption: _closeCaption, highlightValue: true
