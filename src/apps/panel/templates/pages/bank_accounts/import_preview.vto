@@ -1,7 +1,7 @@
 {{ layout "layouts/admin.vto" { title, section, condominium, availableCondominiums, currentCondominiumId, currentUser } }}
 
 <div class="max-w-6xl">
-  {{ include "partials/page_header.vto" {
+  {{ layout "partials/page_header.vto" {
     title: "Pré-visualização do extrato",
     scale: "detail",
     breadcrumbs: [
@@ -14,6 +14,8 @@
       { value: String(summary.total) + " linhas", plain: true },
     ]
   } }}
+    <button type="submit" form="import-commit-form" class="btn btn-sm btn-primary">Importar selecionados</button>
+  {{ /layout }}
 
   <div class="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 mb-6">
     <div class="card bg-base-100 shadow-sm border border-base-200 p-5">
@@ -46,7 +48,7 @@
     </div>
   {{ /if }}
 
-  <form method="post" action="/admin/c/{{ currentCondominiumId }}/bank-accounts/{{ account.id }}/import/commit">
+  <form id="import-commit-form" method="post" action="/admin/c/{{ currentCondominiumId }}/bank-accounts/{{ account.id }}/import/commit">
     <input type="hidden" name="rows_json" value='{{ JSON.stringify(rows.map((r) => ({ transactionDate: r.transactionDate, valueDate: r.valueDate, description: r.description, amountCents: r.amountCents, balanceAfterCents: r.balanceAfterCents }))) }}'>
     <input type="hidden" name="filename" value="{{ filename }}">
 

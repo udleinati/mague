@@ -56,6 +56,24 @@ declare module "../admin.ts" {
       body: { rows: Array<Record<string, unknown>>; filename?: string },
       requestInit?: RequestInit,
     ): AsyncResult<{ created: number; skipped: number; importBatchId: string | null }>;
+    getBankAccountOpenBanking(
+      bankAccountId: string,
+      requestInit?: RequestInit,
+    ): AsyncResult<{ configured: boolean; validUntil: string | null }>;
+    startBankAccountOpenBankingLink(
+      bankAccountId: string,
+      requestInit?: RequestInit,
+    ): AsyncResult<{ url: string }>;
+    completeBankAccountOpenBankingLink(
+      body: { code: string; state: string },
+      requestInit?: RequestInit,
+    ): AsyncResult<{ bankAccountId: string; validUntil: string }>;
+    previewBankAccountOpenBanking(
+      bankAccountId: string,
+      requestInit?: RequestInit,
+    ): AsyncResult<
+      { rows: Array<Record<string, unknown>>; summary: Record<string, unknown>; filename: string }
+    >;
   }
 }
 
@@ -150,5 +168,41 @@ export function registerBankAccountMethods(): void {
       requestInit,
       body,
     );
+  };
+
+  // Ligação ao banco via Enable Banking (ADR 0043).
+  ManagerResource.prototype.getBankAccountOpenBanking = function (bankAccountId, requestInit) {
+    return this.request<{ configured: boolean; validUntil: string | null }>(
+      "GET",
+      `/bank-accounts/${bankAccountId}/open-banking`,
+      requestInit,
+    );
+  };
+
+  ManagerResource.prototype.startBankAccountOpenBankingLink = function (
+    bankAccountId,
+    requestInit,
+  ) {
+    return this.request<{ url: string }>(
+      "POST",
+      `/bank-accounts/${bankAccountId}/open-banking/link`,
+      requestInit,
+      {},
+    );
+  };
+
+  ManagerResource.prototype.completeBankAccountOpenBankingLink = function (body, requestInit) {
+    return this.request<{ bankAccountId: string; validUntil: string }>(
+      "POST",
+      "/bank-accounts/open-banking/complete",
+      requestInit,
+      body,
+    );
+  };
+
+  ManagerResource.prototype.previewBankAccountOpenBanking = function (bankAccountId, requestInit) {
+    return this.request<
+      { rows: Array<Record<string, unknown>>; summary: Record<string, unknown>; filename: string }
+    >("POST", `/bank-accounts/${bankAccountId}/open-banking/preview`, requestInit, {});
   };
 }

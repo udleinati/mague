@@ -98,9 +98,10 @@ export async function showBankAccount(
 ) {
   // Filtro e ordenação (data DESC) feitos na API - sem trazer todas as txs
   // do condomínio nem ordenar em JS.
-  const [accountResult, txsResult] = await Promise.all([
+  const [accountResult, txsResult, openBankingResult] = await Promise.all([
     client.admin.getBankAccount(id),
     client.admin.listBankTransactions({ bankAccountId: id, limit: "1000" }),
+    client.admin.getBankAccountOpenBanking(id),
   ]);
 
   const account = accountResult.data as Record<string, unknown>;
@@ -117,6 +118,7 @@ export async function showBankAccount(
     section: "bank_accounts",
     account,
     txs,
+    openBanking: openBankingStatus(openBankingResult.data),
     stats: {
       txCount: txs.length,
       pendingCount,
@@ -251,6 +253,45 @@ export async function previewImport(id: string, file: File) {
 
   return await render("pages/bank_accounts/import_preview.vto", {
     title: "Importar extrato",
+    section: "bank_accounts",
+    account: accountResult.data,
+    filename: previewResult.data.filename,
+    rows: previewResult.data.rows,
+    summary: previewResult.data.summary,
+  });
+}
+
+// Renovar a partir de 14 dias do fim: o banco pede nova autorização na app.
+const OPEN_BANKING_RENEW_DAYS = 14;
+
+function openBankingStatus(data: { configured: boolean; validUntil: string | null }) {
+  const msLeft = data.validUntil ? new Date(data.validUntil).getTime() - Date.now() : 0;
+  return {
+    configured: data.configured,
+    validUntil: data.validUntil,
+    linked: msLeft > 0,
+    renewSoon: msLeft < OPEN_BANKING_RENEW_DAYS * 86400000,
+  };
+}
+
+export async function startOpenBankingLink(id: string): Promise<string> {
+  const result = await client.admin.startBankAccountOpenBankingLink(id);
+  return result.data.url;
+}
+
+export async function completeOpenBankingLink(code: string, state: string) {
+  const result = await client.admin.completeBankAccountOpenBankingLink({ code, state });
+  return result.data;
+}
+
+export async function previewOpenBanking(id: string) {
+  const [accountResult, previewResult] = await Promise.all([
+    client.admin.getBankAccount(id),
+    client.admin.previewBankAccountOpenBanking(id),
+  ]);
+
+  return await render("pages/bank_accounts/import_preview.vto", {
+    title: "Movimentos do banco",
     section: "bank_accounts",
     account: accountResult.data,
     filename: previewResult.data.filename,

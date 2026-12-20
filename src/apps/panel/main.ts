@@ -80,6 +80,8 @@ const AUTH_NO_CONDO_PATHS = [
   "/portal/exit",
   "/set-theme",
   "/set-nif",
+  // Regresso do banco (ADR 0043): sem cid no path e com query que não se pode perder.
+  "/admin/open-banking/callback",
 ];
 
 // Redirect para /login preservando o path atual em `?next=`.
