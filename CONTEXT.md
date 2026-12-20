@@ -381,9 +381,10 @@ recusa remover o último administrador ativo (`409 LAST_MANAGER`).
 
 **API key** (`core.api_key`): credencial que um Manager ativo cria para uma IA consultar, e se ele
 quiser escrever, os dados de um condomínio. Só abre as rotas de uma lista e devolve os dados
-pessoais como `***`. UI: "Keys para IA", com os níveis "Só leitura" e "Leitura e escrita". Deixa de
-funcionar quando é revogada, expira, a senha muda ou o dono deixa de ser Manager ativo. Ver
-[ADR 0042](docs/adr/0042-ai-api-keys.md). _Avoid_: token (é o JWT da sessão ou o convite), chave.
+pessoais mascarados (`M***a S***s`); com sessão saem inteiros. UI: "Keys para IA", com os níveis "Só
+leitura" e "Leitura e escrita". Deixa de funcionar quando é revogada, expira, a senha muda ou o dono
+deixa de ser Manager ativo. Ver [ADR 0042](docs/adr/0042-ai-api-keys.md). _Avoid_: token (é o JWT da
+sessão ou o convite), chave.
 
 **Vinculação:** O conjunto de relações (ativas e históricas) entre um `User` e um `Condomínio`.
 Concretiza-se em `core.manager` (administrador) + `core.occupant` (pessoa no condomínio) +

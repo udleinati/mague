@@ -296,7 +296,12 @@ describe("API key para IA", () => {
         assert(rawKeys.includes(key), `${at}.${key} documentado mas a API não o devolve`);
         const value = (raw as Record<string, unknown>)[key];
         const sent = (out as Record<string, unknown>)[key];
-        if (field.masked) assertEquals(sent, value === null ? null : "***", `${at}.${key}`);
+        if (field.masked) {
+          const masked = value === null
+            ? sent === null
+            : String(sent).includes("***") && sent !== value;
+          assert(masked, `${at}.${key}: ${sent}`);
+        }
         if (field.of) compare(value, sent, field.of, `${at}.${key}`);
       }
     };
@@ -322,7 +327,29 @@ describe("API key para IA", () => {
       assert(!viaKey.text.includes(MARK_B), `${r.path} mostra dados do outro condomínio`);
     }
     const charge = await call("GET", condo(a.cid, `/charges/${a.ids.chargeId}`), bearer(read.key));
-    assertEquals(charge.body.data.note, "Adiantado por ***, NIF ***, ***");
+    assertEquals(
+      charge.body.data.note,
+      "Adiantado por Z***A T***S Q***A, NIF 2***32, z***a@e***.pt",
+    );
+  });
+
+  // A máscara protege o que vai para a empresa da IA; quem entra no painel vê tudo.
+  it("só a key recebe os dados mascarados: com sessão saem inteiros", async () => {
+    const unit = condo(a.cid, `/units/${a.ids.unitId}`);
+    const occupant = (r: { body: { data: { occupants: { occupant: unknown }[] } } }) =>
+      r.body.data.occupants[0].occupant as Record<string, string>;
+    const viaKey = occupant(await call("GET", unit, bearer(read.key)));
+    assertEquals({ ...viaKey, id: "" }, {
+      id: "",
+      name: "Z***a T***s Q***a",
+      email: "z***a@e***.pt",
+      phone: "***",
+      nif: "2***32",
+    });
+    const viaSession = occupant(await call("GET", unit, a.session));
+    for (const [key, value] of Object.entries(PERSON)) assertEquals(viaSession[key], value, key);
+    const charge = await call("GET", condo(a.cid, `/charges/${a.ids.chargeId}`), a.session);
+    assertStringIncludes(charge.body.data.note, `${PERSON.name.toUpperCase()}, NIF 298 765 432`);
   });
 
   it("outro condomínio: 404 igual ao de um que não existe, em todas as rotas abertas", async () => {

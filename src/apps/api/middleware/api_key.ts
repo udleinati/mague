@@ -185,7 +185,12 @@ async function loadTextMasker(condominiumId: string) {
       }),
     ])
   );
-  return textMasker([...people, ...suppliers].flatMap((row) => Object.values(row)));
+  return textMasker({
+    names: [...people.map((p) => p.name), ...suppliers.map((s) => s.contactName)],
+    emails: [...people.map((p) => p.email), ...suppliers.map((s) => s.contactEmail)],
+    phones: [...people.map((p) => p.phone), ...suppliers.map((s) => s.contactPhone)],
+    nifs: [...people.map((p) => p.nif), ...suppliers.map((s) => s.nif)],
+  });
 }
 
 async function filterResponse(
