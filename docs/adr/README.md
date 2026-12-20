@@ -43,7 +43,7 @@ cada um dizem o que procurar num diff.
 | [0035](0035-auto-offset-ordering-distinct-from-allocation.md) | Ordem do auto-offset é distinta da prioridade de imputação                         |
 | [0037](0037-charge-effective-status.md)                       | Estado efetivo da charge: fonte única da regra do "Vencido"                        |
 | [0039](0039-payment-plan.md)                                  | Plano de pagamento: anotação informativa, com filtros e colunas nos lembretes      |
-| [0041](0041-assembly-budget-execution-imputation.md)          | Imputação de despesa a uma Ata: etiqueta manual ganha à inferência                 |
+| [0041](0041-assembly-budget-execution-imputation.md)          | Execução do orçamento: imputação da despesa, gasto líquido e reforço do FCR        |
 
 Os fluxos passo a passo (quotas, despesas, FCR, conciliação, imputação) estão em
 [`docs/flows/`](../flows/).

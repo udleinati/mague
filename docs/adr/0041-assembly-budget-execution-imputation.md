@@ -1,10 +1,10 @@
-# ADR 0041 - Imputação de despesa a uma Ata: etiqueta manual ganha à inferência por rubrica e ano
+# ADR 0041 - Execução do orçamento: imputação da despesa, gasto líquido e reforço do FCR
 
 ## Contexto
 
-O relatório "Execução por Ata" responde a três perguntas sobre uma assembleia: quanto aprovou,
-quanto já se gastou e se as quotas correspondentes já entraram. Precisa de três ligações, e só duas
-existem no schema:
+Dois relatórios dizem quanto de um orçamento foi cumprido: "Execução do orçamento" (por ano, rubrica
+a rubrica, com o caixa no início e no fim) e "Execução por Ata" (a partir da assembleia, com a
+cobrança das quotas). Precisam de três ligações, e só duas existem no schema:
 
 - **Ata → orçamento**: `core.assembly_agenda_item` com `ref_type='budget'` + `ref_id`, o ponto da
   ordem do dia "aprovação do orçamento"
@@ -20,15 +20,33 @@ A despesa é imputada a um orçamento em duas camadas, com precedência explíci
 vive em `report/_impute.ts` (`imputePayable`): é onde um erro muda o número que vai à assembleia.
 
 1. **Etiqueta manual** - `finance.charge.budget_id` (nullable, FK a `core.budget`), preenchida na
-   página da despesa. Ganha sempre, desde que o orçamento esteja no relatório.
+   página da despesa. Ganha sempre, desde que o orçamento esteja aprovado.
 2. **Inferência** - sem etiqueta, a despesa conta para o orçamento que tem uma `budget_line` com a
    mesma `account_id` **e** cujo `year` é o ano do `competence_period` da despesa.
-3. **Empate declarado** - se a rubrica pertence a mais do que um orçamento do relatório nesse ano, a
+3. **Empate declarado** - se a rubrica pertence a mais do que um orçamento aprovado nesse ano, a
    inferência não decide: a despesa fica `ambiguous`, aparece nos dois orçamentos, **não conta em
    nenhum** (vai num total à parte), e a UI pede a etiqueta. Somar aos dois duplicava o gasto;
    escolher um mentia.
 
-"Orçamento do relatório" é o que é referido por um ponto da ordem do dia.
+Só um orçamento **aprovado** recebe despesa, tenha ou não Ata. Um rascunho é uma proposta: se
+contasse, as propostas concorrentes para a mesma obra tornavam ambígua a que foi aprovada.
+
+### Um só cálculo
+
+`buildBudgetExecutions` (`report/_budget_execution.ts`, puro) serve os dois relatórios; o caixa vem
+de `buildCashMovements`, o mesmo de "Movimentos do ano". Nenhuma página refaz contas.
+
+- **Gasto = fatura - recuperado.** Recuperado é o que foi refaturado a frações (não cancelado) mais
+  o que o fornecedor devolveu. Segue a despesa de origem, por `source_id`, e por isso cai no mesmo
+  orçamento que ela. Uma devolução sem despesa de origem abate na sua própria rubrica.
+- **Previsto = rubricas + reforço do FCR.** O reforço são as transferências FCR → ordinária com
+  `finance.fcr_transfer.budget_id` nesse orçamento. Com uma só rubrica soma-se a ela; com várias
+  fica em linha própria, porque reparti-lo era inventar.
+- **As linhas somam sempre o total.** Uma despesa etiquetada numa rubrica que o orçamento não tem
+  vai para a linha "Etiquetadas noutra rubrica".
+- **Fora do orçamento.** Despesa do ano que não cabe em nenhum orçamento aprovado é listada à parte.
+- **Saldo de abertura não é entrada**, mesmo lançado no próprio ano. Transferir entre bolsas não
+  conta como entrada nem saída, e reverter uma conciliação desconta do lado onde tinha entrado.
 
 ### Endpoint próprio para a etiqueta
 
@@ -48,10 +66,11 @@ vive em `report/_impute.ts` (`imputePayable`): é onde um erro muda o número qu
 
 - O histórico funciona sem trabalho manual: as despesas de uma rubrica que só um orçamento usa
   entram por inferência.
-- Uma despesa etiquetada para um orçamento que não está no relatório cai na inferência, em vez de
-  desaparecer do total.
+- Uma despesa etiquetada para um orçamento não aprovado cai na inferência, em vez de desaparecer do
+  total.
 - Uma despesa sem rubrica, ou com competência num ano diferente do `year` do orçamento, não é
-  inferida. Só conta se for etiquetada.
+  inferida. Só conta num orçamento se for etiquetada.
+- Uma saída do FCR por ligar não altera nenhum previsto. O relatório anual avisa, com o valor.
 - Uma Ata sem ponto da ordem do dia ligado a um orçamento não aparece no relatório. A página explica
   o passo em falta em vez de mostrar um ecrã vazio.
 
@@ -61,14 +80,21 @@ vive em `report/_impute.ts` (`imputePayable`): é onde um erro muda o número qu
   condomínio com duas obras no mesmo ano.
 - **Só etiqueta manual.** É exata, mas todo o histórico nasce a zero: alguém teria de etiquetar
   todas as despesas antes de o relatório dizer alguma coisa.
+- **Subir a `budget_line` da obra para incluir a parte do FCR.** As quotas geram-se das linhas: as
+  frações passavam a pagar o que o fundo já pagou.
 - **Filtrar por `charge_type='extraordinary_quota'` do lado da despesa.** Não existe: esse
   `charge_type` é das quotas, não das despesas que a obra gera.
 
 ## Referências
 
 - Regra: [`_impute.ts`](../../src/apps/api/modules/admin/report/_impute.ts), com testes em
-  `report/_impute_test.ts`. Relatório: `report/assembly_execution.ts`
-  (`GET /reports/assembly-execution`; no Panel, `/admin/c/:cid/reports/assemblies`).
+  `report/_impute_test.ts`. Cálculo: `report/_budget_execution.ts`, com testes ao lado.
+- Relatórios: `report/budget_execution.ts` (`GET /reports/budget-execution`) e
+  `report/assembly_execution.ts` (`GET /reports/assembly-execution`); E2E em
+  `test_api/api_report_budget_execution_test.ts`.
 - Etiqueta: [`charge/set_budget.ts`](../../src/apps/api/modules/admin/charge/set_budget.ts); testes
   em `test_api/api_charge_budget_tag_test.ts` e `test_sql/tests/0066_charge_budget_id.sql`.
-- `CONTEXT.md`: "Execução por Ata", "Imputação (de despesa a orçamento)".
+- Reforço do FCR:
+  [`fcr_transfer/set_budget.ts`](../../src/apps/api/modules/admin/fcr_transfer/set_budget.ts);
+  `test_sql/tests/0069_fcr_transfer_budget.sql`.
+- `CONTEXT.md`: "Execução do orçamento", "Execução por Ata", "Imputação (de despesa a orçamento)".

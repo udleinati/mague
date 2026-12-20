@@ -316,7 +316,8 @@ quando as duas têm a mesma rubrica. O resto da fatura paga-se depois pelo fluxo
 - Não existe entidade de contrato de fornecedor: `contract_id` está em `finance.charge` e em
   `core.recurring_template` como texto sem chave estrangeira.
 - A geração recorrente não é agendada; depende de o administrador a invocar.
-- Nenhum relatório abate as refaturações à despesa de origem. O abatimento existe só no ledger.
+- Só os relatórios de execução (do orçamento e por Ata) abatem as refaturações à despesa de origem.
+  O total "A pagar" e a lista de despesas mostram o valor da fatura.
 - A nota de crédito sem movimento bancário não tem ecrã no painel nem compensação automática.
 
 ## Referências

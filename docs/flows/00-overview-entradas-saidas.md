@@ -245,8 +245,9 @@ Outras regras transversais:
 - **Competência.** O rendimento e o gasto são lançados quando a charge é criada, e o mês a que
   pertencem fica em `competence_period`. O pagamento só move banco contra a conta da charge: receber
   hoje uma quota de um ano anterior não toca em contas de rendimento.
-- **Despesa acima do orçamentado não é bloqueada.** O relatório Execução por Ata
-  (`report/assembly_execution.ts`) mostra a percentagem executada e assinala quando passa de 100%.
+- **Despesa acima do orçamentado não é bloqueada.** Os relatórios Execução do orçamento
+  (`report/budget_execution.ts`) e Execução por Ata (`report/assembly_execution.ts`) mostram a
+  percentagem executada por rubrica e assinalam quando passa de 100%.
 
 ## Orçamento e ano fiscal
 

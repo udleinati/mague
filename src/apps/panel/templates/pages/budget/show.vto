@@ -19,6 +19,9 @@
     <a href="/admin/c/{{ currentCondominiumId }}/budget/{{ target.id }}/pdf" target="_blank" class="btn btn-sm btn-outline" title="Abrir o orçamento em PDF">
       📄 PDF
     </a>
+    {{ if target.status === "approved" }}
+      <a href="/admin/c/{{ currentCondominiumId }}/reports/budget-execution?year={{ target.year }}" class="btn btn-sm btn-outline">Ver execução</a>
+    {{ /if }}
     {{ if target.status === "draft" }}
       <a href="/admin/c/{{ currentCondominiumId }}/assembly" class="btn btn-sm btn-primary" title="Aprovação passa sempre por uma decisão de assembleia">
         Aprovar via assembleia →

@@ -1,0 +1,129 @@
+{{ layout "layouts/admin.vto" { title, section, condominium, availableCondominiums, currentCondominiumId, currentUser } }}
+
+{{ set _condo = "/admin/c/" + currentCondominiumId }}
+{{ set _base = _condo + "/reports/budget-execution" }}
+
+{{ layout "partials/page_header.vto" {
+  title: "Execução do orçamento",
+  breadcrumbs: [
+    { label: "Painel", href: _condo + "/dashboard" },
+    { label: "Relatórios" },
+    { label: "Execução do orçamento" },
+  ],
+  meta: [
+    { label: "Exercício", value: String(report.year) }
+  ]
+} }}
+  <form action="{{ _base }}" method="get" class="flex items-center gap-2">
+    <label for="exec_year" class="text-xs uppercase tracking-wider font-bold text-base-content/60">Ano</label>
+    <select id="exec_year" name="year" class="select select-sm select-bordered" onchange="this.form.submit()">
+      {{ for y of report.availableYears }}
+        <option value="{{ String(y) }}" {{ if report.year === y }}selected{{ /if }}>{{ String(y) }}</option>
+      {{ /for }}
+    </select>
+  </form>
+{{ /layout }}
+
+{{# ── Caixa: início, o que mexeu, fim ── #}}
+{{ set _c = report.cash }}
+{{ set _openTotal = _c.opening.totalCents |> formatMoney }}
+{{ set _openOrd = _c.opening.ordinaryCents |> formatMoney }}
+{{ set _openFcr = _c.opening.fcrCents |> formatMoney }}
+{{ set _in = _c.inCents |> formatMoney }}
+{{ set _out = _c.outCents |> formatMoney }}
+{{ set _closeTotal = _c.closing.totalCents |> formatMoney }}
+{{ set _closeOrd = _c.closing.ordinaryCents |> formatMoney }}
+{{ set _closeFcr = _c.closing.fcrCents |> formatMoney }}
+{{ set _openPayable = report.openPayableCents |> formatMoney }}
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
+  {{ include "partials/kpi_card.vto" {
+    tone: "neutral", label: openingLabel, value: _openTotal, caption: "ordinária " + _openOrd + " · FCR " + _openFcr
+  } }}
+  {{ include "partials/kpi_card.vto" {
+    tone: "success", label: "Entrou", value: _in, caption: "recebido no ano", highlightValue: true
+  } }}
+  {{ include "partials/kpi_card.vto" {
+    tone: "error", label: "Saiu", value: _out, caption: "pago no ano · falta pagar " + _openPayable, highlightValue: true
+  } }}
+  {{ include "partials/kpi_card.vto" {
+    tone: "primary", label: report.isCurrentYear ? "Caixa hoje" : "Caixa em 31 de Dezembro", value: _closeTotal, caption: "ordinária " + _closeOrd + " · FCR " + _closeFcr, highlightValue: true
+  } }}
+</div>
+
+{{ if report.unlinkedFcr.count > 0 }}
+  <div class="alert alert-warning mb-6 text-sm">
+    <span>
+      Saíram {{ report.unlinkedFcr.cents |> formatMoney }} do FCR sem orçamento associado.
+      Se pagaram parte de uma obra, associe a transferência ao orçamento dela: sem isso, a obra parece gastar mais do que o previsto.
+    </span>
+    <a href="{{ _condo }}/bank-accounts#fcr-transfers" class="btn btn-sm">Associar</a>
+  </div>
+{{ /if }}
+
+{{ if budgets.length === 0 }}
+  <div class="bg-base-100 rounded-xl border border-base-200 shadow-sm p-10 text-center mb-6">
+    <div class="text-lg font-semibold mb-2">Sem orçamento aprovado para {{ String(report.year) }}</div>
+    <p class="text-sm text-base-content/60 max-w-lg mx-auto">Um orçamento entra aqui quando a assembleia o aprova.</p>
+    <a href="{{ _condo }}/budget" class="btn btn-sm btn-primary mt-4">Abrir orçamentos</a>
+  </div>
+{{ /if }}
+
+{{ for b of budgets }}
+  <section class="mb-8">
+    <div class="flex flex-wrap items-baseline justify-between gap-2 mb-3">
+      <h2 class="text-xl font-bold">
+        {{ if b.type === "suplementar" }}Orçamento suplementar{{ else }}Orçamento principal{{ /if }}
+        {{ if b.notes }}<span class="font-normal text-base-content/60">{{ b.notes }}</span>{{ /if }}
+      </h2>
+      <a href="{{ _condo }}/budget/{{ b.id }}" class="btn btn-xs btn-ghost">Abrir orçamento</a>
+    </div>
+    {{ set _pct = String(b.executionPct) }}
+    {{ set _abs = Math.abs(b.varianceCents) |> formatMoney }}
+    {{ set _summary = b.varianceCents < 0 ? (_pct + "% executado, " + _abs + " acima do previsto") : (_pct + "% executado, " + _abs + " por gastar") }}
+    {{ layout "partials/table_card.vto" { title: "Rubricas", count: b.lines.length, subtitle: _summary } }}
+      {{ include "pages/reports/_execution_lines.vto" { b: b, cid: currentCondominiumId, expenses: b.expensesByLine } }}
+    {{ /layout }}
+    {{ if b.ambiguousCount > 0 }}
+      <p class="mt-3 text-sm text-warning">
+        {{ String(b.ambiguousCount) }} despesa(s), {{ b.ambiguousCents |> formatMoney }}, usam uma rubrica partilhada com outro orçamento deste ano e não estão contadas.
+        Abra cada uma e escolha o orçamento certo:
+        {{ for e of b.ambiguousExpenses }}
+          <a href="{{ _condo }}/charges/{{ e.id }}" class="link">{{ e.code ?? e.description }}</a>
+        {{ /for }}
+      </p>
+    {{ /if }}
+  </section>
+{{ /for }}
+
+{{ if report.offBudget.expenses.length > 0 }}
+  {{ set _offTotal = report.offBudget.actualCents |> formatMoney }}
+  <section class="mb-8">
+    <h2 class="text-xl font-bold mb-3">Fora do orçamento <span class="font-normal text-base-content/60 tabular-nums">{{ _offTotal }}</span></h2>
+    {{ layout "partials/table_card.vto" {
+      title: "Despesas",
+      count: report.offBudget.expenses.length,
+      subtitle: "Sem rubrica, ou numa rubrica que nenhum orçamento aprovado prevê. Abra a despesa para a associar a um orçamento."
+    } }}
+      {{ include "pages/reports/_execution_expenses.vto" { rows: report.offBudget.expenses, cid: currentCondominiumId, showAccount: true } }}
+    {{ /layout }}
+  </section>
+{{ /if }}
+
+<p class="text-xs text-base-content/60 max-w-3xl">
+  O gasto conta cada despesa no mês a que respeita, paga ou não, sem o que foi refaturado às frações ou devolvido pelo fornecedor.
+  O caixa conta só movimentos conciliados, na data em que aconteceram. Por isso o gasto e o que saiu do caixa não são iguais.
+</p>
+
+<script>
+  // Abre e fecha as despesas de uma rubrica.
+  document.querySelectorAll("[data-exec-toggle]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var open = btn.getAttribute("aria-expanded") !== "true";
+      btn.setAttribute("aria-expanded", String(open));
+      btn.querySelector("[data-chevron]").style.transform = open ? "rotate(90deg)" : "";
+      document.getElementById(btn.getAttribute("aria-controls")).classList.toggle("hidden", !open);
+    });
+  });
+</script>
+
+{{ /layout }}
