@@ -71,3 +71,25 @@ Deno.test("charges: com tipo filtrado aparece o 'Limpar filtros adicionais'", as
   );
   assertStringIncludes(html, "Limpar filtros adicionais");
 });
+
+Deno.test("charges: o total emitido não soma as canceladas", async () => {
+  // "X em aberto de Y emitidos": com a cancelada em Y, a diferença lia-se como
+  // dinheiro recebido que nunca entrou.
+  const charge = (over: Record<string, unknown>) => ({
+    id: "c",
+    kind: "receivable",
+    nature: "debit",
+    chargeType: "quota",
+    status: "open",
+    originalAmount: 10000,
+    settledAmount: 0,
+    openAmount: 10000,
+    ...over,
+  });
+  const html = await render("pages/charges/_list_fragment.vto", {
+    ...baseData(),
+    charges: [charge({ id: "c1" }), charge({ id: "c2", status: "cancelled", openAmount: 0 })],
+  });
+  assertStringIncludes(html, "de 100,00");
+  assert(!html.includes("de 200,00"), "cancelada não conta como emitida");
+});

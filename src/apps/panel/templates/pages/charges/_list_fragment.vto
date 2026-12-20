@@ -1,5 +1,5 @@
 {{ set totalOpen = charges.reduce((s, c) => s + Number(c.openAmount || 0), 0) }}
-{{ set totalOriginal = charges.reduce((s, c) => s + Number(c.originalAmount || 0), 0) }}
+{{ set totalOriginal = charges.filter((c) => c.status !== "cancelled").reduce((s, c) => s + Number(c.originalAmount || 0), 0) }}
 {{# Vencido = regra do cutoff (ADR 0037), nunca o status gravado. #}}
 {{ set _cutoff = condominium.reconciledThroughDate ?? null }}
 {{ set overdueCount = charges.filter((c) => isChargeOverdue(c, _cutoff)).length }}
