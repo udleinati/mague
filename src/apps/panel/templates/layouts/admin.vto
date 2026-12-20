@@ -898,14 +898,11 @@
   </script>
 
   <script>
-    // Normaliza string para busca: lower-case + remove diacríticos (acentos).
-    // Permite que "Joao" encontre "João", "acao" encontre "ação", etc.
-    // Exposto globalmente para os comboboxes e outros listeners reutilizarem.
+    // Normaliza para busca: sem maiúsculas, acentos, "-", "º" nem espaços repetidos.
+    // "Joao" encontra "João" e "Bloco 2 1 B" encontra "Bloco 2 - 1º B". Par SQL: charge/list.ts.
     window.normalizeSearch = function (s) {
-      // U+0300 a U+036F = "Combining Diacritical Marks". Decompor em NFD
-      // separa cada letra acentuada (ex.: "á" → "a" + U+0301), depois
-      // strippamos as marcas. Resultado: "João" e "Joao" comparam iguais.
-      return (s ?? "").toString().normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+      return (s ?? "").toString().normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+        .replace(/[-º°ª\s]+/g, " ").trim();
     };
 
     // Client-side table search: filtra as linhas do <tbody> mais próximo

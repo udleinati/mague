@@ -1,0 +1,71 @@
+{{# Conteúdo do popup de histórico: um mês por linha, do mais recente para o mais antigo. #}}
+<form method="dialog"><button class="btn btn-sm btn-circle btn-ghost absolute right-2 top-2" aria-label="Fechar">✕</button></form>
+<h3 class="font-bold text-lg pr-8">{{ name }}</h3>
+{{ if history.count === 0 }}
+  <p class="py-8 text-center text-sm text-base-content/50">Ainda não foi gerado nenhum mês.</p>
+{{ else }}
+  <p class="text-sm text-base-content/60 mb-4">Valor da fatura em cada mês, sem as canceladas.</p>
+
+  <div class="grid grid-cols-3 gap-2 sm:gap-3 mb-4">
+    <div class="rounded-lg bg-base-200/50 p-3">
+      <div class="text-[10px] uppercase tracking-wider font-bold text-base-content/60">Média</div>
+      <div class="text-base sm:text-lg font-bold tabular-nums whitespace-nowrap">{{ history.averageCents |> formatMoney }}</div>
+      <div class="text-[11px] text-base-content/50">{{ String(history.count) }} {{ history.count === 1 ? "mês" : "meses" }}</div>
+    </div>
+    <div class="rounded-lg bg-base-200/50 p-3">
+      <div class="text-[10px] uppercase tracking-wider font-bold text-base-content/60">Mais baixa</div>
+      <div class="text-base sm:text-lg font-bold tabular-nums whitespace-nowrap">{{ history.lowest.originalAmount |> formatMoney }}</div>
+      <div class="text-[11px] text-base-content/50">{{ history.lowest.competencePeriod |> formatMonth }}</div>
+    </div>
+    <div class="rounded-lg bg-base-200/50 p-3">
+      <div class="text-[10px] uppercase tracking-wider font-bold text-base-content/60">Mais alta</div>
+      <div class="text-base sm:text-lg font-bold tabular-nums whitespace-nowrap">{{ history.highest.originalAmount |> formatMoney }}</div>
+      <div class="text-[11px] text-base-content/50">{{ history.highest.competencePeriod |> formatMonth }}</div>
+    </div>
+  </div>
+
+  <div class="max-h-96 overflow-y-auto">
+    <table class="table table-sm">
+      <thead>
+        <tr class="text-base-content/40 text-[10px] uppercase tracking-widest">
+          <th class="pl-2">Mês</th>
+          <th class="w-full hidden sm:table-cell"></th>
+          <th class="text-right">Fatura</th>
+          {{ if history.hasRecovered }}<th class="text-right pr-2">Custo<span class="hidden sm:inline"> do condomínio</span></th>{{ /if }}
+        </tr>
+      </thead>
+      <tbody>
+        {{ for y of history.years }}
+          <tr class="bg-base-200/40 text-xs font-bold">
+            <td class="pl-2">{{ y.year }}</td>
+            <td class="hidden sm:table-cell"></td>
+            <td class="text-right tabular-nums whitespace-nowrap">{{ y.totalCents |> formatMoney }}</td>
+            {{ if history.hasRecovered }}<td class="text-right tabular-nums whitespace-nowrap pr-2">{{ y.netCents |> formatMoney }}</td>{{ /if }}
+          </tr>
+          {{ for r of y.rows }}
+            <tr class="text-sm {{ if r.id === currentChargeId }}bg-primary/5 font-semibold{{ /if }}" {{ if r.id === currentChargeId }}aria-current="true"{{ /if }}>
+              <td class="pl-2 whitespace-nowrap">
+                <a href="/admin/c/{{ currentCondominiumId }}/charges/{{ r.id }}" class="link link-hover">{{ r.competencePeriod |> formatMonth }}</a>
+              </td>
+              {{# Barra = fatura; a parte esbatida é o que voltou (refaturado ou devolvido). #}}
+              <td class="hidden sm:table-cell" aria-hidden="true">
+                <div class="flex h-3 rounded-sm overflow-hidden bg-primary/30" style="width: {{ r.barPct }}%">
+                  <div class="h-full bg-primary" style="width: {{ r.netPct }}%"></div>
+                </div>
+              </td>
+              <td class="text-right tabular-nums whitespace-nowrap">{{ r.originalAmount |> formatMoney }}</td>
+              {{ if history.hasRecovered }}
+                <td class="text-right tabular-nums whitespace-nowrap pr-2 {{ if r.netCents === r.originalAmount }}text-base-content/40{{ else }}text-primary{{ /if }}">{{ r.netCents |> formatMoney }}</td>
+              {{ /if }}
+            </tr>
+          {{ /for }}
+        {{ /for }}
+      </tbody>
+    </table>
+  </div>
+  {{ if history.hasRecovered }}
+    <p class="text-xs text-base-content/50 mt-3 hidden sm:block">
+      <span class="inline-block w-3 h-2 rounded-sm bg-primary/30 align-middle mr-1"></span>parte esbatida da barra: refaturada a frações ou devolvida pelo fornecedor
+    </p>
+  {{ /if }}
+{{ /if }}

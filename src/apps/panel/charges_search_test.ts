@@ -53,3 +53,33 @@ Deno.test("charges: com pesquisa → input pré-preenchido + grupos auto-expandi
   assertStringIncludes(html, "data-search-active");
   assertStringIncludes(html, "[data-month-scope][data-search-active]");
 });
+
+Deno.test("despesas: a linha só mostra o custo quando algo foi recuperado", async () => {
+  // Sem recuperação o custo é o próprio valor; repeti-lo enchia a lista de ruído.
+  const expense = (over: Record<string, unknown>) => ({
+    id: "ch1",
+    code: "D0001",
+    kind: "payable",
+    nature: "debit",
+    status: "paid",
+    competencePeriod: "2026-10",
+    description: "Eletricidade",
+    originalAmount: 20000,
+    openAmount: 0,
+    recoveredAmount: 0,
+    ...over,
+  });
+  const list = (item: Record<string, unknown>) =>
+    render("pages/charges/_list_fragment.vto", {
+      ...baseData(""),
+      kind: "payable",
+      nature: "",
+      charges: [item],
+      monthGroups: [{ month: "2026-10", label: "Outubro 2026", items: [item], count: 1 }],
+    });
+  assertStringIncludes(await list(expense({ recoveredAmount: 5000 })), "custo 150,00");
+  assert(!(await list(expense({}))).includes("custo "));
+  assert(
+    !(await list(expense({ recoveredAmount: 5000, status: "cancelled" }))).includes("custo 1"),
+  );
+});
