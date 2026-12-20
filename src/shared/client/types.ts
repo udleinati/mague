@@ -481,6 +481,8 @@ export interface Charge {
   cancellationReason: string | null;
   createdAt: string;
   updatedAt: string;
+  /** Despesa: refaturado + devolvido, sem canceladas (ADR 0041). Só em list/get do admin. */
+  recoveredAmount?: number;
   /** Null quando o call site da API não pediu nested (create/update). */
   unit: ChargeUnitRef | null;
   supplier: ChargeSupplierRef | null;
@@ -488,7 +490,7 @@ export interface Charge {
 }
 
 /** Variante do portal: igual ao admin menos os campos internos. */
-export type PortalCharge = Omit<Charge, "note" | "cancellationReason">;
+export type PortalCharge = Omit<Charge, "note" | "cancellationReason" | "recoveredAmount">;
 
 // Linhas de `/charges/top_open_by_group` - subset projetado em SQL, não a
 // Charge inteira. Espelha `top_open_by_group.ts`.

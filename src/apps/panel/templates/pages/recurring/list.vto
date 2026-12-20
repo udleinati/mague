@@ -52,7 +52,9 @@
       {{ else }}
         {{ for t of templates }}
           <tr class="hover:bg-base-200/30 border-t border-base-100 text-sm">
-            <td class="pl-4 font-bold" data-search>{{ t.description }}</td>
+            <td class="pl-4 font-bold" data-search>
+              {{ include "partials/recurring_history_button.vto" { templateId: t.id, label: t.description, classes: "inline-flex items-center gap-1.5 link link-hover text-left" } }}
+            </td>
             <td>
               {{# "Despesa" usa warning (saída de dinheiro, não erro); "Receita" success. #}}
               {{ if t.kind === "payable" }}
@@ -294,5 +296,7 @@
     };
   })();
 </script>
+
+{{ include "partials/recurring_history_dialog.vto" }}
 
 {{ /layout }}

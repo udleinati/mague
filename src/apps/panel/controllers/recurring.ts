@@ -1,6 +1,7 @@
 import { render } from "$panel/render.ts";
 import { parseEurosToCents } from "$shared/money/parse_euros.ts";
 import { parseFormString } from "$panel/libs/form_parsing.ts";
+import { buildRecurringHistory } from "$panel/libs/recurring_history.ts";
 import { client } from "$panel/client.ts";
 
 export async function listRecurring() {
@@ -19,6 +20,22 @@ export async function listRecurring() {
     accounts: accounts.data,
     suppliers: suppliers.data,
     today,
+  });
+}
+
+/** GET recurring/:id/history - conteúdo do popup com o custo mês a mês. */
+export async function recurringHistory(templateId: string, currentChargeId: string | null) {
+  const [templates, charges] = await Promise.all([
+    client.admin.listRecurringTemplates(),
+    client.admin.listCharges({ sourceId: templateId }),
+  ]);
+  // Template apagado: as despesas que gerou continuam a ter histórico.
+  const name = templates.data.find((t) => t.id === templateId)?.description ??
+    charges.data[0]?.description ?? "Despesa recorrente";
+  return await render("pages/recurring/_history.vto", {
+    name,
+    currentChargeId,
+    history: buildRecurringHistory(charges.data),
   });
 }
 

@@ -933,6 +933,50 @@ html {
   border-color: var(--fallback-bc,oklch(var(--bc)/var(--tw-border-opacity)));
   --tw-border-opacity: 0.2;
 }
+.collapse:not(td):not(tr):not(colgroup) {
+  visibility: visible;
+}
+.collapse {
+  position: relative;
+  display: grid;
+  overflow: hidden;
+  grid-template-rows: auto 0fr;
+  transition: grid-template-rows .2s;
+  width: 100%;
+  border-radius: var(--rounded-box,1rem);
+}
+.collapse-content,
+.collapse-title,
+.collapse > input[type=checkbox],
+.collapse > input[type=radio] {
+  grid-column-start: 1;
+  grid-row-start: 1;
+}
+.collapse > input[type=checkbox],
+.collapse > input[type=radio] {
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
+  opacity: 0;
+}
+.collapse-open,
+.collapse:focus:not(.collapse-close),
+.collapse[open] {
+  grid-template-rows: auto 1fr;
+}
+.collapse:not(.collapse-close):has(>input[type=checkbox]:checked),
+.collapse:not(.collapse-close):has(>input[type=radio]:checked) {
+  grid-template-rows: auto 1fr;
+}
+.collapse-open > .collapse-content,
+.collapse:focus:not(.collapse-close) > .collapse-content,
+.collapse:not(.collapse-close) > input[type=checkbox]:checked ~ .collapse-content,
+.collapse:not(.collapse-close) > input[type=radio]:checked ~ .collapse-content,
+.collapse[open] > .collapse-content {
+  visibility: visible;
+  min-height: -moz-fit-content;
+  min-height: fit-content;
+}
 .divider {
   display: flex;
   flex-direction: row;
@@ -2562,6 +2606,79 @@ input.tab:checked + .tab-content {
   to {
     background-position-y: 0;
   }
+}
+details.collapse {
+  width: 100%;
+}
+details.collapse summary {
+  position: relative;
+  display: block;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+}
+details.collapse summary::-webkit-details-marker {
+  display: none;
+}
+.collapse:focus-visible {
+  outline-style: solid;
+  outline-width: 2px;
+  outline-offset: 2px;
+  outline-color: var(--fallback-bc,oklch(var(--bc)/1));
+}
+.collapse:has(.collapse-title:focus-visible),
+.collapse:has(>input[type=checkbox]:focus-visible),
+.collapse:has(>input[type=radio]:focus-visible) {
+  outline-style: solid;
+  outline-width: 2px;
+  outline-offset: 2px;
+  outline-color: var(--fallback-bc,oklch(var(--bc)/1));
+}
+.collapse:not(.collapse-open):not(.collapse-close) > .collapse-title,
+.collapse:not(.collapse-open):not(.collapse-close) > input[type=checkbox],
+.collapse:not(.collapse-open):not(.collapse-close) > input[type=radio]:not(:checked) {
+  cursor: pointer;
+}
+.collapse:focus:not(.collapse-open):not(.collapse-close):not(.collapse[open]) > .collapse-title {
+  cursor: unset;
+}
+:where(.collapse>input[type=checkbox]),
+:where(.collapse>input[type=radio]) {
+  z-index: 1;
+}
+.collapse-title,
+:where(.collapse>input[type=checkbox]),
+:where(.collapse>input[type=radio]) {
+  width: 100%;
+  padding: 1rem;
+  padding-inline-end: 3rem;
+  min-height: 3.75rem;
+  transition: background-color .2s ease-out;
+}
+.collapse-open > :where(.collapse-content),
+.collapse:focus:not(.collapse-close) > :where(.collapse-content),
+.collapse:not(.collapse-close) > :where(input[type=checkbox]:checked~.collapse-content),
+.collapse:not(.collapse-close) > :where(input[type=radio]:checked~.collapse-content),
+.collapse[open] > :where(.collapse-content) {
+  padding-bottom: 1rem;
+  transition: padding .2s ease-out,background-color .2s ease-out;
+}
+.collapse-arrow:focus:not(.collapse-close) > .collapse-title:after,
+.collapse-arrow:not(.collapse-close) > input[type=checkbox]:checked ~ .collapse-title:after,
+.collapse-arrow:not(.collapse-close) > input[type=radio]:checked ~ .collapse-title:after,
+.collapse-open.collapse-arrow > .collapse-title:after,
+.collapse[open].collapse-arrow > .collapse-title:after {
+  --tw-translate-y: -50%;
+  --tw-rotate: 225deg;
+  transform: translate(var(--tw-translate-x),var(--tw-translate-y)) rotate(var(--tw-rotate))
+    skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x))
+    scaleY(var(--tw-scale-y));
+}
+.collapse-open.collapse-plus > .collapse-title:after,
+.collapse-plus:focus:not(.collapse-close) > .collapse-title:after,
+.collapse-plus:not(.collapse-close) > input[type=checkbox]:checked ~ .collapse-title:after,
+.collapse-plus:not(.collapse-close) > input[type=radio]:checked ~ .collapse-title:after,
+.collapse[open].collapse-plus > .collapse-title:after {
+  content: "−";
 }
 .divider:not(:empty) {
   gap: 1rem;
@@ -4476,8 +4593,14 @@ input.tab:checked + .tab-content {
 .pointer-events-none {
   pointer-events: none;
 }
+.visible {
+  visibility: visible;
+}
 .invisible {
   visibility: hidden;
+}
+.collapse {
+  visibility: collapse;
 }
 .absolute {
   position: absolute;
@@ -4761,6 +4884,9 @@ input.tab:checked + .tab-content {
 .h-\[75vh\] {
   height: 75vh;
 }
+.h-full {
+  height: 100%;
+}
 .max-h-48 {
   max-height: 12rem;
 }
@@ -4975,9 +5101,17 @@ input.tab:checked + .tab-content {
 .flex-1 {
   flex: 1 1 0%;
 }
-.flex-shrink-0,
+.flex-shrink-0 {
+  flex-shrink: 0;
+}
+.shrink {
+  flex-shrink: 1;
+}
 .shrink-0 {
   flex-shrink: 0;
+}
+.border-collapse {
+  border-collapse: collapse;
 }
 .rotate-90 {
   --tw-rotate: 90deg;
@@ -5227,6 +5361,9 @@ input.tab:checked + .tab-content {
 .whitespace-pre-wrap {
   white-space: pre-wrap;
 }
+.text-wrap {
+  text-wrap: wrap;
+}
 .break-words {
   overflow-wrap: break-word;
 }
@@ -5250,6 +5387,9 @@ input.tab:checked + .tab-content {
 }
 .rounded-md {
   border-radius: .375rem;
+}
+.rounded-sm {
+  border-radius: .125rem;
 }
 .rounded-xl {
   border-radius: .75rem;
@@ -5587,6 +5727,9 @@ input.tab:checked + .tab-content {
 }
 .bg-primary\/20 {
   background-color: var(--fallback-p,oklch(var(--p)/.2));
+}
+.bg-primary\/30 {
+  background-color: var(--fallback-p,oklch(var(--p)/.3));
 }
 .bg-primary\/5 {
   background-color: var(--fallback-p,oklch(var(--p)/.05));
@@ -6304,6 +6447,9 @@ input.tab:checked + .tab-content {
   --tw-shadow: 0 1px 2px 0 rgba(0,0,0,.05);
   --tw-shadow-colored: 0 1px 2px 0 var(--tw-shadow-color);
 }
+.outline {
+  outline-style: solid;
+}
 .ring-1 {
   --tw-ring-offset-shadow: var(--tw-ring-inset) 0 0 0 var(--tw-ring-offset-width) var(--tw-ring-offset-color);
   --tw-ring-shadow: var(--tw-ring-inset) 0 0 0 calc(1px + var(--tw-ring-offset-width)) var(--tw-ring-color);
@@ -6636,8 +6782,14 @@ input.tab:checked + .tab-content {
   .sm\:inline-flex {
     display: inline-flex;
   }
+  .sm\:table-cell {
+    display: table-cell;
+  }
   .sm\:max-h-\[34rem\] {
     max-height: 34rem;
+  }
+  .sm\:w-56 {
+    width: 14rem;
   }
   .sm\:grid-cols-2 {
     grid-template-columns: repeat(2,minmax(0,1fr));

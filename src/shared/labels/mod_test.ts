@@ -2,7 +2,7 @@
 //   deno test --allow-env src/shared/labels/mod_test.ts
 
 import { assertEquals } from "@std/assert";
-import { supplierLabel, supplierLabelMap, unitLabel, unitLabelMap } from "./mod.ts";
+import { nameInitials, supplierLabel, supplierLabelMap, unitLabel, unitLabelMap } from "./mod.ts";
 
 Deno.test("unitLabel: com identifier devolve 'designation - identifier'", () => {
   assertEquals(
@@ -45,4 +45,13 @@ Deno.test("supplierLabelMap: constrói lookup id → name", () => {
   ]);
   assertEquals(m.get("s1"), "EDP");
   assertEquals(m.get("s2"), "Águas de Lisboa");
+});
+
+Deno.test("nameInitials: primeira e última, para caber onde o nome não cabe", () => {
+  assertEquals(nameInitials("João Manuel da Silva"), "JS");
+  assertEquals(nameInitials("Álvaro"), "Á");
+  // Pontuação dos nomes de empresas e de dúvidas "(?)" não é inicial.
+  assertEquals(nameInitials("Padaria Central, Lda."), "PL");
+  assertEquals(nameInitials("Maria Costa (?)"), "MC");
+  assertEquals(nameInitials(""), "");
 });
