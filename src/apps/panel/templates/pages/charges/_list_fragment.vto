@@ -108,8 +108,8 @@
        sem preserve, perdia foco/cursor a cada tecla. HTMX mantém o nó vivo. #}}
     <input type="search" name="search" value="{{ filterSearch }}"
            id="charges-search-input" hx-preserve="true"
-           placeholder="Código ou descrição…"
-           class="input input-sm input-bordered w-44"
+           placeholder="Código, descrição ou fração…"
+           class="input input-sm input-bordered w-44 sm:w-56"
            hx-get="/admin/c/{{ currentCondominiumId }}/charges"
            hx-include="closest form"
            hx-target="#charges-fragment"
@@ -430,6 +430,9 @@
                     <span class="tooltip tooltip-top cursor-help shrink-0 inline-flex items-center text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-success/10 text-success border border-success/20 before:normal-case before:tracking-normal"
                           data-tip="Transferência Automática">TA</span>
                   {{ /if }}
+                  {{ if c.sourceType === "recurring_template" }}
+                    {{ include "partials/recurring_history_button.vto" { templateId: c.sourceId, chargeId: c.id, classes: "shrink-0 text-base-content/40 hover:text-primary transition-colors p-0 leading-none" } }}
+                  {{ /if }}
                   {{ include "partials/charge_note_icon.vto" { note: c.note } }}
                 </div>
               </td>
@@ -443,7 +446,12 @@
             {{ /if }}
             {{# nature='credit' (redução de dívida/despesa): mostrado com sinal negativo. #}}
             {{ set _sign = c.nature === "credit" ? -1 : 1 }}
-            <td class="text-right tabular-nums whitespace-nowrap {{ if c.nature === 'credit' }}text-error{{ /if }}">{{ (_sign * c.originalAmount) |> formatMoney }}</td>
+            <td class="text-right tabular-nums whitespace-nowrap {{ if c.nature === 'credit' }}text-error{{ /if }}">{{ (_sign * c.originalAmount) |> formatMoney }}
+              {{# Só quando algo voltou: o que a despesa custou mesmo ao condomínio (ADR 0041). #}}
+              {{ if c.recoveredAmount > 0 && c.status !== "cancelled" }}
+                <div class="text-[11px] text-primary" title="Custo do condomínio: fatura menos o refaturado ou devolvido">custo {{ (c.originalAmount - c.recoveredAmount) |> formatMoney }}</div>
+              {{ /if }}
+            </td>
             <td class="text-right tabular-nums font-semibold whitespace-nowrap {{ if c.nature === 'credit' }}text-error{{ /if }}">{{ (_sign * c.openAmount) |> formatMoney }}</td>
             <td>
               {{# Estado efetivo (ADR 0037); créditos usam Aplicado/Por aplicar. #}}

@@ -8,6 +8,10 @@ export function registerRecurringRoutes(panelRouter: Hono): void {
     const { listRecurring } = await import("../../controllers/recurring.ts");
     return c.html(await listRecurring());
   });
+  panelRouter.get("/admin/c/:cid/recurring/:id/history", async (c) => {
+    const { recurringHistory } = await import("../../controllers/recurring.ts");
+    return c.html(await recurringHistory(c.req.param("id"), c.req.query("chargeId") ?? null));
+  });
   panelRouter.post("/admin/c/:cid/recurring", (c) =>
     runFormAction(c, async (form) => {
       const { createTemplate } = await import("../../controllers/recurring.ts");

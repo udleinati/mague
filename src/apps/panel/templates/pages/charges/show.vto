@@ -35,6 +35,9 @@
       charge.invoiceNumber ? { value: "Fatura " + charge.invoiceNumber, plain: true } : null,
     ]
   } }}
+    {{ if charge.sourceType === "recurring_template" }}
+      {{ include "partials/recurring_history_button.vto" { templateId: charge.sourceId, chargeId: charge.id, label: "Histórico", classes: "btn btn-sm gap-1.5" } }}
+    {{ /if }}
     {{ if canEdit }}
       <button type="button" onclick="document.getElementById('edit_charge_modal').showModal()" class="btn btn-sm">Editar</button>
     {{ /if }}
@@ -68,15 +71,18 @@
       <div class="text-xl sm:text-2xl xl:text-3xl font-bold mt-2 whitespace-nowrap {{ if charge.openAmount > 0 }}text-warning{{ else }}text-base-content/40{{ /if }}">{{ (_sign * charge.openAmount) |> formatMoney }}</div>
       <div class="text-xs text-base-content/50 mt-1">{{ charge.dueDate ? "venc. " + charge.dueDate : "sem vencimento" }}</div>
     </div>
-    {{ if charge.kind === "payable" && charge.chargeType !== "refacturation" }}
+    {{# Custo do condomínio = fatura menos o que voltou (ADR 0041). #}}
+    {{ if netCost !== null }}
       <div class="card bg-base-100 shadow-sm border border-base-200 p-5">
-        <div class="text-xs uppercase font-bold text-base-content/60 tracking-wider">Refaturado</div>
-        <div class="text-xl sm:text-2xl xl:text-3xl font-bold mt-2 whitespace-nowrap {{ if refacturedTotal > 0 }}text-primary{{ else }}text-base-content/40{{ /if }}">{{ refacturedTotal |> formatMoney }}</div>
+        <div class="text-xs uppercase font-bold text-base-content/60 tracking-wider">Custo do condomínio</div>
+        <div class="text-xl sm:text-2xl xl:text-3xl font-bold mt-2 whitespace-nowrap text-primary">{{ netCost |> formatMoney }}</div>
         <div class="text-xs text-base-content/50 mt-1">
-          {{ if refacturable > 0 }}
-            {{ refacturable |> formatMoney }} ainda livre
+          {{ if refacturedTotal > 0 || refundedTotal > 0 }}
+            {{ charge.originalAmount |> formatMoney }}
+            {{ if refacturedTotal > 0 }}<span class="whitespace-nowrap">- {{ refacturedTotal |> formatMoney }} refaturado</span>{{ /if }}
+            {{ if refundedTotal > 0 }}<span class="whitespace-nowrap">- {{ refundedTotal |> formatMoney }} devolvido</span>{{ /if }}
           {{ else }}
-            totalmente refaturado
+            nada refaturado
           {{ /if }}
         </div>
       </div>
@@ -395,7 +401,7 @@
           {{# Filtro client-side: só esconde linhas sem match, preserva valores introduzidos. #}}
           <div class="flex items-center gap-2">
             <input type="search" data-refact-search
-                   placeholder="Pesquisar fração (designação ou identificador)…"
+                   placeholder="Pesquisar fração ou proprietário…"
                    class="input input-sm input-bordered flex-1">
             <span class="text-[11px] text-base-content/40 whitespace-nowrap"
                   data-refact-search-count></span>
@@ -415,7 +421,7 @@
                   {{ set u = units[i] }}
                   {{ set idx = String(i) }}
                   <tr class="border-t border-base-100 text-sm" data-refact-row
-                      data-refact-haystack="{{ (u.designation + ' ' + (u.identifier ?? '')).toLowerCase() }}">
+                      data-refact-haystack="{{ u.designation }} {{ u.identifier ?? '' }} {{ u.people.map((p) => p.name).join(' ') }}">
                     <td class="pl-2">
                       <input type="hidden" name="alloc_{{ idx }}_unit_id" value="{{ u.id }}">
                       {{# Click no nome imputa todo o restante a esta fração (limpa as outras). #}}
@@ -425,6 +431,10 @@
                               title="Imputar tudo o que falta refaturar a esta fração">
                         {{ u.designation }}{{ if u.identifier }}<span class="text-base-content/50 font-normal"> - {{ u.identifier }}</span>{{ /if }}
                       </button>
+                      {{# Só iniciais, por falta de espaço; o nome completo fica no title e na pesquisa. #}}
+                      {{ for p of u.people }}
+                        <span class="ml-1 inline-block px-1.5 py-0.5 rounded bg-base-200 text-[10px] font-semibold text-base-content/70 cursor-help" title="{{ p.name }}">{{ p.initials }}</span>
+                      {{ /for }}
                       <span class="ml-1 text-[10px] text-base-content/40 tabular-nums">{{ u.permillage |> formatPermillage }}‰</span>
                     </td>
                     <td class="text-right pr-2">
@@ -547,20 +557,15 @@
           });
         }
 
-        // ── Pesquisa por designação/identificador ─────────────────────────
-        // Normaliza acentos (NFD + strip diacritics) para "Á" bater com "a".
+        // ── Pesquisa por fração ou nome do ocupante ───────────────────────
         var searchInput = modal.querySelector('[data-refact-search]');
         var countEl = modal.querySelector('[data-refact-search-count]');
         var rows = modal.querySelectorAll('[data-refact-row]');
-        function normalize(s) {
-          return (s || '').toString().toLowerCase()
-            .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-        }
         function applyFilter() {
-          var q = normalize(searchInput.value.trim());
+          var q = window.normalizeSearch(searchInput.value);
           var shown = 0;
           for (var j = 0; j < rows.length; j++) {
-            var hay = normalize(rows[j].dataset.refactHaystack);
+            var hay = window.normalizeSearch(rows[j].dataset.refactHaystack);
             var match = !q || hay.indexOf(q) !== -1;
             rows[j].style.display = match ? '' : 'none';
             if (match) shown += 1;
@@ -690,6 +695,10 @@
       });
     })();
   </script>
+{{ /if }}
+
+{{ if charge.sourceType === "recurring_template" }}
+  {{ include "partials/recurring_history_dialog.vto" }}
 {{ /if }}
 
 {{# Cancelar é irreversível: Zona perigosa (ADR 0025) com modal próprio para a

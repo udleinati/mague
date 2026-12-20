@@ -474,6 +474,12 @@ condomínio com componente de uso individual (ex.: luz da garagem partilhada). �
 `core.fn_refacturation_validate`). Mantém o trace para reporting. _Avoid_: rebill, charge-back,
 repasse.
 
+**Custo do condomínio (de uma despesa):** O que a despesa custou mesmo ao condomínio: o valor da
+fatura menos o recuperado (`recoveredAmount` na API), isto é, as refaturações não canceladas e as
+devoluções do fornecedor. É o "gasto" do
+[ADR 0041](docs/adr/0041-assembly-budget-execution-imputation.md). _Avoid_: valor líquido, valor
+final.
+
 **FCR (Fundo Comum de Reserva):** Obrigação legal PT - mínimo 10% **sobre** as contribuições
 ordinárias. Manifesta-se em quatro lados distintos do sistema:
 

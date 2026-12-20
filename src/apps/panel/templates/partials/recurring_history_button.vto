@@ -1,0 +1,14 @@
+{{# Abre o histórico de uma despesa recorrente. Params: templateId, classes, chargeId?
+   (mês a destacar), label? (sem ele fica só o ícone). Exige recurring_history_dialog.vto. #}}
+{{ set _qs = chargeId ? "?chargeId=" + chargeId : "" }}
+<button type="button" class="{{ classes }}" title="Ver o custo nos outros meses"
+        {{ if !label }}aria-label="Ver o custo nos outros meses"{{ /if }}
+        hx-get="/admin/c/{{ currentCondominiumId }}/recurring/{{ templateId }}/history{{ _qs }}"
+        hx-target="#recurring_history_body"
+        hx-swap="innerHTML show:no"
+        hx-on::after-request="if (event.detail.successful) document.getElementById('recurring_history_modal').showModal()">
+  <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true">
+    <path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z"/>
+  </svg>
+  {{ label ?? "" }}
+</button>

@@ -937,6 +937,78 @@ describe("admin charges - CRUD + filters", () => {
     assertEquals(right.remaining_cents, 0);
   });
 
+  it("recoveredAmount - só o refaturado ativo abate no custo da despesa", async () => {
+    // O painel mostra "Custo do condomínio" = fatura - recuperado. Contar a
+    // cancelada dizia que a despesa custou menos do que custou.
+    const { data: source } = await client.admin.createCharge(
+      {
+        kind: "payable",
+        chargeType: "expense",
+        description: "Eletricidade com refaturação corrigida",
+        issueDate: "2033-03-15",
+        dueDate: "2033-04-30",
+        competencePeriod: "2033-03-01",
+        amountCents: 20000,
+      },
+      { headers: hdr() },
+    );
+    const refacture = async (amountCents: number) => {
+      const { data } = await client.admin.createRefacturations(
+        source.id,
+        { allocations: [{ unitId: unit.id, amountCents }], dueDate: "2033-04-30" },
+        { headers: hdr() },
+      );
+      return data.charges[0];
+    };
+    const wrong = await refacture(5000);
+    await client.admin.cancelCharge(wrong.id, { reason: "Fração errada" }, { headers: hdr() });
+    const right = await refacture(4000);
+
+    const { data: fetched } = await client.admin.getCharge(source.id, { headers: hdr() });
+    assertEquals(fetched.recoveredAmount, 4000);
+    // A listagem dá o mesmo valor, e a refaturação em si não recupera nada.
+    const { data: list } = await client.admin.listCharges({ year: "2033" }, { headers: hdr() });
+    assertEquals(list.find((c) => c.id === source.id)?.recoveredAmount, 4000);
+    assertEquals(list.find((c) => c.id === right.id)?.recoveredAmount, 0);
+  });
+
+  it("search - a fração encontra-se com ou sem '-' e 'º'", async () => {
+    // Ninguém escreve "Bloco 7 - 1º B" à mão. A forma curta e a exata têm de
+    // dar o mesmo, e não podem trazer a fração do lado.
+    const newUnit = async (designation: string, door: string) =>
+      (await client.super.createUnit(
+        condo.id,
+        { designation, permillage: 1, block: "7", floor: "1", door },
+        { headers: MASTER },
+      )).data;
+    const target = await newUnit("ZB", "B");
+    const neighbour = await newUnit("ZC", "C");
+    const { data: source } = await client.admin.createCharge(
+      {
+        kind: "payable",
+        chargeType: "expense",
+        description: "Reparação repartida",
+        issueDate: "2034-03-15",
+        dueDate: "2034-04-30",
+        competencePeriod: "2034-03-01",
+        amountCents: 2000,
+      },
+      { headers: hdr() },
+    );
+    await client.admin.createRefacturations(
+      source.id,
+      {
+        allocations: [target, neighbour].map((u) => ({ unitId: u.id, amountCents: 1000 })),
+        dueDate: "2034-04-30",
+      },
+      { headers: hdr() },
+    );
+    for (const search of ["Bloco 7 - 1º B", "Bloco 7 1 B", "bloco 7 1ºb"]) {
+      const { data } = await client.admin.listCharges({ search }, { headers: hdr() });
+      assertEquals(data.map((c) => c.unitId), [target.id], search);
+    }
+  });
+
   it("teardown - apaga condomínio", async () => {
     await fx.cleanup();
   });

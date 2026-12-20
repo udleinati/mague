@@ -164,6 +164,10 @@ describe("admin refund_supplier - devolução de fornecedor via bank_reconciliat
     assertEquals(c.status, "paid");
     assertEquals(c.sourceType, "supplier_refund");
     assertEquals(c.sourceId, originalChargeId);
+
+    // 6. O devolvido abate no custo da despesa de origem (ADR 0041).
+    const { data: original } = await client.admin.getCharge(originalChargeId, { headers });
+    assertEquals(original.recoveredAmount, 5000);
   });
 
   // ─── Cenário 2: refund sem sourceChargeId ───────────────────────────────

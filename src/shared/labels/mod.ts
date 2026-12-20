@@ -26,6 +26,12 @@ export function unitLabelMap(units: ReadonlyArray<UnitForLabel>): Map<string, st
   return new Map(units.map((u) => [u.id, unitLabel(u)]));
 }
 
+/** Primeira e última iniciais, sem pontuação: "João Manuel da Silva" → "JS". */
+export function nameInitials(name: string): string {
+  const initials = (name.match(/[\p{L}\p{N}]+/gu) ?? []).map((w) => w.charAt(0));
+  return [initials[0], ...initials.slice(1).slice(-1)].join("").toUpperCase();
+}
+
 export interface SupplierForLabel {
   id: string;
   name: string;
