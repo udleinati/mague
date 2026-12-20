@@ -16,6 +16,7 @@ import { byIdInCondo } from "$api/libs/shared/by_id_in_condo.ts";
 import { assertOccupantBelongs, assertOwnership } from "$api/libs/shared/assert_ownership.ts";
 import { AppError } from "$api/libs/error/app_error.ts";
 import { requireActor } from "$api/middleware/api_auth.ts";
+import { formatAssemblyAttendeeForResponse } from "./_projection_attendee.ts";
 
 // ─── Schemas ────────────────────────────────────────────────────────────────
 
@@ -80,7 +81,7 @@ export const listAttendees = async (ctx: Context, postgres: Postgres) => {
       orderBy: (e, ops) => ops.asc(e.createdAt),
     })
   );
-  return ctx.json({ data: rows });
+  return ctx.json({ data: rows.map(formatAssemblyAttendeeForResponse) });
 };
 
 // ─── POST /assemblies/:id/attendees ─────────────────────────────────────────
@@ -150,7 +151,7 @@ export const createAttendee = async (ctx: Context, postgres: Postgres) => {
     }).returning()
   );
 
-  return ctx.json({ data: created }, STATUS_CODE.Created);
+  return ctx.json({ data: formatAssemblyAttendeeForResponse(created) }, STATUS_CODE.Created);
 };
 
 // ─── PATCH /assemblies/:id/attendees/:attendeeId ────────────────────────────
@@ -207,7 +208,7 @@ export const updateAttendee = async (ctx: Context, postgres: Postgres) => {
       .returning()
   );
 
-  return ctx.json({ data: updated }, STATUS_CODE.OK);
+  return ctx.json({ data: formatAssemblyAttendeeForResponse(updated) }, STATUS_CODE.OK);
 };
 
 // ─── DELETE /assemblies/:id/attendees/:attendeeId ───────────────────────────
