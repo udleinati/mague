@@ -84,9 +84,9 @@ function routeSection(route: ApiKeyRoute): string {
     })` +
       ` em \`data\`${route.method === "POST" ? ", com o estado 201" : ""}.` +
       (route.omits
-        ? ` Não traz ${
-          route.omits.map((f) => `\`${f}\``).join(", ")
-        }: para ver, consulta o registo.`
+        ? ` Não traz ${route.omits.map((f) => `\`${f}\``).join(", ")}: ${
+          route.method === "GET" ? "vêm na lista" : "para ver, consulta o registo"
+        }.`
         : ""),
   );
   return parts.join("\n\n").replace("**Devolve**  [", "**Devolve** [");
@@ -141,6 +141,8 @@ administrador, consultas e registas dados **de um só condomínio**.
 - **Rubrica**: categoria de uma despesa ou de uma linha de orçamento.
 - **Orçamento**: o que se prevê gastar. O \`principal\` é o do ano; um \`suplementar\` é uma obra.
 - **Fundo comum de reserva**: poupança obrigatória do condomínio, separada da conta corrente.
+- **Conciliação**: ligar um movimento do banco à cobrança ou despesa que ele pagou. Um movimento pode
+  pagar várias, e o que sobra de um pagamento fica como crédito da fração.
 - **Ocorrência**: pedido ou avaria. **Patologia**: problema de construção. **Vistoria**: inspeção com
   validade.
 
@@ -168,6 +170,13 @@ administrador, consultas e registas dados **de um só condomínio**.
 - **Quanto se gastou num fornecedor?** \`GET /suppliers\` para o id; depois
   \`GET /charges?kind=payable&supplierId=...&year=...\`. Ignora as \`cancelled\`.
 - **Estamos dentro do orçamento?** \`GET /reports/budget-execution?year=...\` e vê \`varianceCents\`.
+- **O que falta conciliar?** \`GET /bank_transactions?status=unreconciled,partial\`. Quantos faltam em
+  cada conta: \`GET /bank-accounts/with-stats\` (\`pendingCount\`).
+- **O que pagou um movimento do banco?** \`GET /settlements?bankTransactionId=...\` (vários ids
+  separados por vírgulas): cada linha traz a cobrança ou despesa (\`debitCharge\`), a fração
+  (\`unitId\`) e o valor. Ignora as \`reversed\`.
+- **Como foi paga uma cobrança ou despesa?** \`GET /settlements?chargeId=...\`; o movimento vem em
+  \`bankTransaction\`.
 - **Registar uma conta a pagar a partir de uma foto ou PDF**:
   1. Lê na fatura o fornecedor, o número, as datas e o total com IVA. Se um valor não se lê bem,
      pergunta: não adivinhes.

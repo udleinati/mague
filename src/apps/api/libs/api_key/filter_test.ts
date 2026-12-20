@@ -1,8 +1,8 @@
 import { assert, assertEquals } from "@std/assert";
-import { applyShape, MASK, textMasker } from "./filter.ts";
+import { applyShape, bankTextMasker, MASK, textMasker } from "./filter.ts";
 import type { Shape } from "./shapes.ts";
 
-const same = (t: string) => t;
+const same = { text: (t: string) => t, bank: (t: string) => t };
 const shape: Shape = {
   id: { text: "Id.", example: "x" },
   nif: { text: "NIF.", example: "2***91", masked: "nif" },
@@ -71,6 +71,37 @@ Deno.test("applyShape: todo o dado pessoal mascarado leva `***`", () => {
     assert(person({ email }).people[0].email.includes(MASK), email);
   }
   assertEquals(applyShape({ nif: "123" }, shape, same), { nif: MASK });
+});
+
+// Basta para distinguir as contas; o IBAN inteiro de uma conta pessoal identifica o titular.
+Deno.test("applyShape: o IBAN só com o país e os últimos 4", () => {
+  const account: Shape = { iban: { text: "IBAN.", example: "PT50***0154", masked: "iban" } };
+  assertEquals(applyShape({ iban: "PT50 0002 0123 1234 5678 9015 4" }, account, same), {
+    iban: "PT50***0154",
+  });
+});
+
+// A descrição do banco é quase sempre o nome de quem paga, e vem cortado: nenhuma lista o apanha.
+Deno.test("bankTextMasker: só ficam as palavras do banco e dos fornecedores", () => {
+  const mask = bankTextMasker({ suppliers: ["Elevadores Exemplo, Lda"], people: [] });
+  assertEquals(
+    mask("TRF SEPA+ IMEDIATA DE JOSE MANUEL RODRIGUE 625575602"),
+    "TRF SEPA+ IMEDIATA DE J***E M***L R***E 6***2",
+  );
+  assertEquals(
+    mask("TRF CRED SEPA+ App P/ ELEVADORES EXEMPLO LDA"),
+    "TRF CRED SEPA+ App P/ ELEVADORES EXEMPLO LDA",
+  );
+  assertEquals(mask("Pagamento quota março"), "Pagamento quota março");
+});
+
+Deno.test("bankTextMasker: a palavra de um fornecedor que é nome de alguém fica mascarada", () => {
+  const mask = bankTextMasker({
+    suppliers: ["Rodrigues & Filhos"],
+    people: ["Ana Rodrigues", null],
+  });
+  assertEquals(mask("TRF DE ANA RODRIGUES"), "TRF DE A*** R***S");
+  assertEquals(mask("P/ RODRIGUES FILHOS"), "P/ R***S FILHOS");
 });
 
 Deno.test("applyShape: vazio continua vazio, para a IA saber que não há valor", () => {

@@ -20,8 +20,8 @@ inativa, porque ativa aparece logo aos condóminos.
   fechada às keys até alguém a acrescentar.
 - Um endereço pode bater em dois padrões do router (`/tickets/count` e `/tickets/:ticketId`).
   **Todos** têm de estar na lista, não só um.
-- Não há rotas de eliminação. Não entram ocupantes, utilizadores, banco, recibos, seguros,
-  assembleias nem lembretes.
+- Não há rotas de eliminação. Não entram ocupantes, utilizadores, recibos, seguros, assembleias nem
+  lembretes. Do banco só se lê: contas, saldos, movimentos e conciliações.
 - Uma key cria **despesas** (`kind` fixo em `payable`), para registar uma fatura a partir de uma
   foto. Nunca cobranças: essas aparecem ao condómino e abatem créditos. Não paga, não altera nem
   cancela: um engano corrige-se no painel.
@@ -47,6 +47,10 @@ inativa, porque ativa aparece logo aos condóminos.
   e dos contactos de fornecedores do condomínio. O nome comercial do fornecedor fica visível. É o
   melhor esforço possível: um nome parcial ou de alguém de fora passa, e o painel avisa disso antes
   de criar a key.
+- A descrição de um movimento do banco é quase só o nome de quem paga, muitas vezes cortado: nenhuma
+  lista de nomes o apanha. Aí só ficam as palavras do banco (lista fixa) e os nomes comerciais dos
+  fornecedores, menos as palavras que sejam também nome de um ocupante ou contacto; o resto, números
+  incluídos, sai com a primeira e a última letra. O IBAN sai com o país e os últimos 4.
 - Um pedido de escrita com `***` é recusado: gravar o texto mascarado apagava o original. Por isso
   todo o valor mascarado leva `***`.
 

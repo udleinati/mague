@@ -23,12 +23,11 @@ const PARTICLES = new Set(["da", "das", "de", "do", "dos", "e"]);
 const maskWord = (word: string) =>
   word.length <= 3 ? `${word[0]}${MASK}` : `${word[0]}${MASK}${word.at(-1)}`;
 
+const WORD = /[\p{L}\p{M}\p{N}]+/gu;
+
 /** "Maria da Silva" passa a "M***a da S***a". */
 function maskName(name: string): string {
-  return name.replace(
-    /[\p{L}\p{M}\p{N}]+/gu,
-    (word) => PARTICLES.has(word.toLowerCase()) ? word : maskWord(word),
-  );
+  return name.replace(WORD, (word) => PARTICLES.has(word.toLowerCase()) ? word : maskWord(word));
 }
 
 // O domínio também se esconde: um domínio próprio identifica a pessoa.
@@ -48,12 +47,65 @@ function maskNif(nif: string): string {
   return digits.length < 5 ? MASK : `${digits[0]}${MASK}${digits.slice(-2)}`;
 }
 
+// Os 4 primeiros (país e controlo) e os 4 últimos: chega para distinguir as contas.
+function maskIban(iban: string): string {
+  const clean = iban.replace(/\s/g, "").toUpperCase();
+  return clean.length < 12 ? MASK : `${clean.slice(0, 4)}${MASK}${clean.slice(-4)}`;
+}
+
 const MASKERS: Record<MaskKind, (value: string) => string> = {
   name: maskName,
   email: maskEmail,
   nif: maskNif,
   phone: () => MASK,
+  iban: maskIban,
 };
+
+// Palavras dos extratos que não são de ninguém. Na descrição de um movimento tudo o resto é
+// mascarado: quase sempre é o nome de quem paga, e muitas vezes vem cortado.
+const BANK_WORDS = new Set(
+  ("TRF CRED DEB DEBITO DIRETO SEPA IMEDIATA INTRAB ONLINE APP PARA CONTA TRANSFERENCIA " +
+    "PAGAMENTO PAG COMPRA SERVICO SERVICOS COBRANCA SDD ADC CS ORDEM PERMANENTE PACOTE " +
+    "MANUTENCAO COMISSAO COMISSOES IMPOSTO SELO SOBRE JUROS IVA TAXA DEPOSITO NUMERARIO MOEDA " +
+    "CHEQUE LEVANTAMENTO MB WAY REF QUOTA QUOTAS CONDOMINIO BLOCO BL FRACAO EXTRA CONSUMO " +
+    "ELEVADOR ELEVADORES ELETRICIDADE AGUA LIMPEZA SEGURO JAN FEV MAR ABR MAI JUN JUL AGO SET " +
+    "OUT NOV DEZ JANEIRO FEVEREIRO MARCO ABRIL MAIO JUNHO JULHO AGOSTO SETEMBRO OUTUBRO NOVEMBRO " +
+    "DEZEMBRO").split(" "),
+);
+
+const plainWord = (word: string) => word.normalize("NFD").replace(/\p{M}/gu, "").toUpperCase();
+const wordsOf = (values: readonly (string | null)[]) =>
+  values.flatMap((v) => (v ?? "").match(WORD) ?? []).map(plainWord);
+
+/** O que fica à vista na descrição de um movimento do banco. */
+export interface BankWords {
+  /** Nomes comerciais dos fornecedores do condomínio. */
+  suppliers: readonly (string | null)[];
+  /** Nomes de pessoas: mascaram-se mesmo que um fornecedor tenha a mesma palavra no nome. */
+  people: readonly (string | null)[];
+}
+
+/** Só ficam as palavras do banco e dos fornecedores; nomes e números saem mascarados. */
+export function bankTextMasker({ suppliers, people }: BankWords): (text: string) => string {
+  const person = new Set(wordsOf(people));
+  const visible = new Set(
+    [...BANK_WORDS, ...wordsOf(suppliers)].filter((w) => !person.has(w)),
+  );
+  return (text) =>
+    text.replace(WORD, (word) =>
+      // Uma letra sozinha mascarada mostrava o mesmo: a própria letra.
+      word.length === 1 || PARTICLES.has(word.toLowerCase()) || visible.has(plainWord(word))
+        ? word
+        : maskWord(word));
+}
+
+/** As duas máscaras de texto de uma resposta. */
+export interface Maskers {
+  /** Textos livres: mascara os dados pessoais conhecidos. */
+  text: (text: string) => string;
+  /** Descrições do banco: mascara tudo menos as palavras do banco e dos fornecedores. */
+  bank: (text: string) => string;
+}
 
 /** Os dados pessoais do condomínio, para os encontrar nos textos livres. */
 export interface PersonalValues {
@@ -109,12 +161,8 @@ const wordPattern = (word: string) =>
     .replace(/[aceiou]/g, (letter) => ACCENTS[letter]);
 
 /** Só os campos de `shape`, com os marcados e os textos mascarados. */
-export function applyShape(
-  value: unknown,
-  shape: Shape,
-  maskText: (text: string) => string,
-): unknown {
-  if (Array.isArray(value)) return value.map((v) => applyShape(v, shape, maskText));
+export function applyShape(value: unknown, shape: Shape, mask: Maskers): unknown {
+  if (Array.isArray(value)) return value.map((v) => applyShape(v, shape, mask));
   if (value === null || typeof value !== "object") return null;
   const source = value as Record<string, unknown>;
   const out: Record<string, unknown> = {};
@@ -123,8 +171,8 @@ export function applyShape(
     const v = source[key];
     if (v === null || v === undefined) out[key] = null;
     else if (field.masked) out[key] = typeof v === "string" ? MASKERS[field.masked](v) : MASK;
-    else if (field.of) out[key] = applyShape(v, field.of, maskText);
-    else out[key] = leaf(v, maskText);
+    else if (field.of) out[key] = applyShape(v, field.of, mask);
+    else out[key] = leaf(v, field.bank ? mask.bank : mask.text);
   }
   return out;
 }

@@ -2,13 +2,15 @@
 // descrição filtra a resposta, mascara e gera a documentação. Ver ADR 0042.
 
 /** Nome, email e NIF saem com o início e o fim (`M***a S***s`); o telefone só como `***`. */
-export type MaskKind = "name" | "email" | "nif" | "phone";
+export type MaskKind = "name" | "email" | "nif" | "phone" | "iban";
 
 export interface Field {
   text: string;
   example?: unknown;
   /** Dado pessoal: sai mascarado conforme o tipo. */
   masked?: MaskKind;
+  /** Descrição do banco: só ficam as palavras do banco e os nomes dos fornecedores. */
+  bank?: true;
   /** Objeto (ou lista de objetos, com `list`). */
   of?: Shape;
   list?: true;
@@ -21,6 +23,7 @@ const MASKED_EXAMPLE: Record<MaskKind, string> = {
   email: "m***s@g***.com",
   nif: "2***91",
   phone: "***",
+  iban: "PT50***0154",
 };
 const hidden = (text: string, masked: MaskKind): Field => ({
   text,
@@ -577,4 +580,110 @@ export const cashMovements: Shape = {
     outCents: f("Saídas, em cêntimos.", 180000),
     count: f("Número de movimentos.", 12),
   }),
+};
+
+const bankDescription: Field = {
+  text: "Descrição que veio do banco. Nomes e números saem mascarados; ficam as palavras do " +
+    "banco e os nomes dos fornecedores.",
+  example: "TRF SEPA IMEDIATA DE M***a S***s",
+  bank: true,
+};
+const bankAmount = f("Valor em cêntimos: positivo entrou, negativo saiu.", -53704);
+const bankStatus = f(
+  "`unreconciled` (por conciliar), `partial` (conciliado em parte), `reconciled` " +
+    "(conciliado), `ignored` (posto de parte) ou `reversed` (estornado).",
+  "reconciled",
+);
+
+export const bankAccount: Shape = {
+  id,
+  bankName: f("Banco.", "Banco Exemplo"),
+  accountName: f("Nome da conta.", "Conta à ordem"),
+  accountHolder: hidden("Titular.", "name"),
+  iban: hidden("IBAN.", "iban"),
+  kind: f("`bank` (conta bancária) ou `cash` (caixa, em dinheiro).", "bank"),
+  isQuotaPayment: f("`true` na conta onde se pagam as quotas.", true),
+  isActive,
+  openingBalance: f("Saldo inicial, em cêntimos.", 1500000),
+  openingBalanceOrdinaryCents: f("Parte do saldo inicial da conta corrente, em cêntimos.", 1200000),
+  openingBalanceFcrCents: f(
+    "Parte do saldo inicial do fundo comum de reserva, em cêntimos.",
+    300000,
+  ),
+  openingBalanceDate: f("Data do saldo inicial.", "2026-01-01"),
+  createdAt,
+  txCount: f("Número de movimentos.", 412),
+  pendingCount: f("Movimentos por conciliar ou conciliados em parte.", 3),
+  currentBalanceCents: f("Saldo atual, em cêntimos.", 2829720),
+};
+
+export const bankBalances: Shape = {
+  ordinaryCents: f("Dinheiro da conta corrente, em cêntimos.", 1199465),
+  fcrCents: f("Dinheiro do fundo comum de reserva, em cêntimos.", 1630255),
+  totalCents: f("Total, em cêntimos.", 2829720),
+};
+
+export const bankSummary: Shape = {
+  pendingCount: f("Movimentos por conciliar ou conciliados em parte.", 3),
+  txTotalCents: f("Soma de todos os movimentos, em cêntimos.", 1329720),
+  activityByMonth: list("Entradas e saídas por mês.", {
+    ym: f("Mês.", "2026-03"),
+    label: f("Mês por extenso, abreviado.", "Mar"),
+    inCents: f("Entradas, em cêntimos.", 410000),
+    outCents: f("Saídas, em cêntimos.", 280000),
+  }),
+};
+
+export const bankTransaction: Shape = {
+  id,
+  bankAccountId: f("Conta bancária.", "b2Kq09LmTs"),
+  transactionDate: f("Data do movimento.", "2026-03-26"),
+  valueDate: f("Data valor.", "2026-03-26"),
+  amount: bankAmount,
+  description: bankDescription,
+  balanceAfter: f("Saldo da conta depois do movimento, em cêntimos.", 2829720),
+  status: bankStatus,
+  notes,
+  createdAt,
+};
+
+const settledCharge = (text: string) =>
+  obj(text, {
+    id,
+    code: f("Código visível.", "D0045"),
+    description: f("Descrição em texto livre.", "Elevadores - 03/2026"),
+    chargeType: f("Origem, como em Cobrança ou despesa.", "expense"),
+    unitId: f("Fração, quando é de uma só.", null),
+    supplierId: f("Fornecedor, numa despesa.", "s8Lw02KdPq"),
+    competencePeriod,
+  });
+
+export const settlement: Shape = {
+  id,
+  settlementType: f(
+    "`bank_reconciliation` (movimento do banco que pagou uma cobrança ou despesa), " +
+      "`charge_offset` (crédito de uma fração usado numa cobrança) ou `bank_deposit_credit` " +
+      "(o que sobrou de um pagamento, guardado como crédito da fração).",
+    "bank_reconciliation",
+  ),
+  status: f("`active` ou `reversed` (anulada: não conta).", "active"),
+  amount: f("Valor ligado, em cêntimos.", 53704),
+  settlementDate: f("Data.", "2026-03-26"),
+  unitId: f("Fração, quando a ligação é de uma.", null),
+  bankTransactionId: f("Movimento do banco; vazio no uso de um crédito.", "m5Rt71KcWq"),
+  debitChargeId: f("Cobrança ou despesa paga.", "c4Rt81MnZs"),
+  creditChargeId: f("Crédito usado ou criado; vazio na maioria.", null),
+  debitCharge: settledCharge("Resumo da cobrança ou despesa paga."),
+  creditCharge: settledCharge("Resumo do crédito."),
+  bankTransaction: obj("Resumo do movimento do banco.", {
+    id,
+    transactionDate: f("Data do movimento.", "2026-03-26"),
+    description: bankDescription,
+    amount: bankAmount,
+    status: bankStatus,
+  }),
+  reversedAt: f("Quando foi anulada.", null),
+  reversalReason: f("Motivo da anulação, em texto livre.", null),
+  notes,
+  createdAt,
 };

@@ -110,7 +110,7 @@ Deno.test("a documentação não tem termos internos", () => {
     /postgres|valkey|redis|drizzle|\bhono\b|deno|docker|rustfs|\bs3\b|resend|caddy/i,
     /\btrigger|\bschema\b|\bmigra|\btabela|\bcolun|base de dados|\bSQL\b/i,
     /\btenant[-_ ]?id|multi-tenant|\bRLS\b|\bADR\b|\bhandler|endpoint|\bzod\b/i,
-    /ledger|settlement|\bcdc\b|snapshot/i,
+    /ledger|\bcdc\b|snapshot/i,
     /localhost|painel\.|\.internal|\bdev\b|sandbox/i,
     /\u2014/,
   ];
@@ -118,6 +118,9 @@ Deno.test("a documentação não tem termos internos", () => {
     const hit = docs.match(term);
     assert(!hit, `termo interno na documentação: ${hit?.[0]}`);
   }
+  // `/settlements` e `settlementDate` são da API; no texto diz-se conciliação.
+  const prose = docs.replace(/```[\s\S]*?```/g, "").replace(/`[^`\n]*`/g, "");
+  assert(!/settlement/i.test(prose), "settlement no texto da documentação");
 });
 
 // Um endereço fora da lista no guia punha a IA a tentar o que é sempre recusado.
