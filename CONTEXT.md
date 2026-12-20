@@ -290,8 +290,10 @@ balance.
 
 **Supplier:** Fornecedor de serviços ou obras ao condomínio (empresa de limpeza, manutenção de
 elevadores, etc.). Tem NIF, contacto, uma `account_id` que aponta para a conta de despesa default no
-`chart_of_account`, e `match_keywords` (ver **Match keywords**). Schema: `core.supplier`. PT:
-"fornecedor". _Avoid_: vendor, provider, prestador, empresa.
+`chart_of_account`, e `match_keywords` (ver **Match keywords**). **Nome visível** (`name`): curto, o
+que aparece em listas, filtros e relatórios. **Nome completo** (`legal_name`, opcional): o da
+fatura, só na ficha e na pesquisa. Schema: `core.supplier`. PT: "fornecedor". _Avoid_: vendor,
+provider, prestador, empresa.
 
 **Supplier contract:** Não modelado como entidade - não existe tabela de contratos.
 `core.recurring_template.contract_id` e `finance.charge.contract_id` são colunas de texto sem tabela
@@ -554,11 +556,12 @@ ainda por gerar, e créditos de frações por usar (declarados à parte - abatem
 não são saída de caixa). _Avoid_: fluxo de caixa (reservar para o realizado), forecast.
 
 **Execução do orçamento** (`/reports/budget-execution`): cada orçamento aprovado do ano (principal e
-suplementares) rubrica a rubrica, o que se gastou fora deles, e o caixa no início e no fim do ano.
-**Previsto** = Σ `budget_line` + **reforço do FCR** (transferências FCR → ordinária ligadas ao
-orçamento). **Gasto** = despesas imputadas, pagas ou não, menos o **recuperado** (refaturado a
-frações ou devolvido pelo fornecedor). **Folga** = previsto - gasto; negativa = acima do previsto. O
-gasto conta pela competência e o caixa pela data do movimento: não têm de coincidir.
+suplementares) rubrica a rubrica, e o caixa no início e no fim do ano. O que se gastou em rubricas
+que nenhum orçamento prevê são linhas do principal, sem previsto. **Previsto** = Σ `budget_line` +
+**reforço do FCR** (transferências FCR → ordinária ligadas ao orçamento). **Gasto** = despesas
+imputadas, pagas ou não, menos o **recuperado** (refaturado a frações ou devolvido pelo fornecedor).
+**Folga** = previsto - gasto; negativa = acima do previsto. O gasto conta pela competência e o caixa
+pela data do movimento: não têm de coincidir.
 
 **Execução por Ata** (`/reports/assemblies`): a mesma execução, vista a partir da assembleia que
 aprovou o orçamento, com a cobrança das quotas geradas por ele (`source_type='budget'`).

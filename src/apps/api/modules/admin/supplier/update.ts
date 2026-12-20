@@ -37,6 +37,7 @@ export const updateSupplier = async (ctx: Context, postgres: Postgres) => {
     db.update(schema.supplier)
       .set({
         name: body.name ?? data.name,
+        legalName: body.legalName !== undefined ? body.legalName : data.legalName,
         nif: body.nif !== undefined ? body.nif : data.nif,
         contactName: body.contactName !== undefined ? body.contactName : data.contactName,
         contactEmail: body.contactEmail !== undefined ? body.contactEmail : data.contactEmail,

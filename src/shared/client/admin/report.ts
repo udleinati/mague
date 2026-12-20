@@ -113,8 +113,9 @@ export interface CashflowReport {
 
 export interface BudgetExecutionLine {
   key: string;
-  /** `account` = rubrica aprovada; `fcr` = reforço por repartir; `tagged` = etiquetadas noutra rubrica. */
-  kind: "account" | "fcr" | "tagged";
+  /** `account` = rubrica aprovada; `fcr` = reforço por repartir; `tagged` = etiquetadas noutra
+   *  rubrica; `unplanned` = gasto numa rubrica que o orçamento não prevê. */
+  kind: "account" | "fcr" | "tagged" | "unplanned";
   accountCode: string;
   accountName: string;
   approvedCents: number;

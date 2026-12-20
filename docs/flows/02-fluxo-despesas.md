@@ -81,6 +81,7 @@ As contas são resolvidas por `finance.fn_charge_account` e `finance.fn_counterp
 | Criar despesa (`nature='debit'`)       | `charge_created`         | conta da despesa           | `2211`                     | `original_amount`               |
 | Editar o valor (subida)                | `charge_amount_adjusted` | conta da despesa           | `2211`                     | diferença                       |
 | Editar o valor (descida)               | `charge_amount_adjusted` | `2211`                     | conta da despesa           | diferença                       |
+| Mudar a rubrica                        | `charge_reclassified`    | rubrica nova               | rubrica antiga             | o que já estava lançado         |
 | Cancelar despesa                       | `charge_cancelled`       | `2211`                     | conta da despesa           | `open_amount` antes de cancelar |
 | Pagar (movimento de saída)             | `bank_reconciliation`    | conta da despesa           | `121`                      | valor do settlement             |
 | Reverter o pagamento                   | `settlement_reversed`    | `121`                      | conta da despesa           | valor do settlement             |
@@ -151,6 +152,11 @@ fração.
   caso contrário `409 AMOUNT_EDIT_LOCKED`. Ao mudar o valor, o handler grava `original_amount`,
   `expected_amount` e `open_amount` com o novo valor e o trigger `trg_charge_amount_adjust_ledger`
   lança a diferença.
+- **Mudar a rubrica ou o fornecedor**: `PATCH /charges/:chargeId/classification`
+  ([set_classification.ts](../../src/apps/api/modules/admin/charge/set_classification.ts)), com
+  `{ accountId, supplierId }`. Aceita despesas já pagas, porque não mexe em valor, estado nem caixa.
+  As refaturações e devoluções da despesa seguem a rubrica, e as devoluções também o fornecedor; por
+  isso nenhuma se classifica sozinha (`422`). Uma despesa cancelada não muda (`409`).
 - **Cancelar**: `POST /charges/:chargeId/cancel { reason }`
   ([charge/cancel.ts](../../src/apps/api/modules/admin/charge/cancel.ts)). Justificação obrigatória
   (`400` sem ela). Numa despesa, só sem pagamentos: um settlement ativo devolve

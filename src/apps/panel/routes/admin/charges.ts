@@ -70,6 +70,17 @@ export function registerChargesRoutes(panelRouter: Hono): void {
       errorPrefix: "Erro ao etiquetar a despesa",
     });
   });
+  panelRouter.post("/admin/c/:cid/charges/:id/classification", (c) => {
+    const id = c.req.param("id");
+    return runFormAction(c, async (form) => {
+      const { setChargeClassification } = await import("../../controllers/charges.ts");
+      return await setChargeClassification(id, form);
+    }, {
+      successPath: `charges/${id}`,
+      successMsg: "Rubrica e fornecedor atualizados.",
+      errorPrefix: "Erro ao mudar a rubrica ou o fornecedor",
+    });
+  });
   panelRouter.post("/admin/c/:cid/charges/:id/refacturations", (c) => {
     const id = c.req.param("id");
     return runFormAction(c, async (form) => {

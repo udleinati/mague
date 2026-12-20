@@ -140,7 +140,12 @@ describe("reports/annual-accounts", () => {
       amountCents: 1000,
     }, hdr());
     const data = await report();
-    assertEquals(data.offBudgetCents, 1000);
+    // Linha própria no quadro do ano; contá-la também à parte duplicava o gasto.
+    assertEquals(
+      data.principal!.lines.map((l) => [l.kind, l.accountCode, l.actualCents]),
+      [["account", "6241", 30000], ["unplanned", "6243", 1000]],
+    );
+    assertEquals([data.principal!.actualCents, data.offBudgetCents], [31000, 0]);
     assertEquals(data.history.at(-1), {
       year: 2025,
       spentCents: 31000,

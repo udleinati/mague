@@ -7,7 +7,10 @@ const schema = pgSchema("core");
 export const supplier = schema.table("supplier", {
   id: text("id").default(sql`nanoid(10)`).primaryKey(),
   condominiumId: text("condominium_id").notNull(),
+  /** Nome visível, curto. */
   name: varchar("name", { length: 255 }).notNull(),
+  /** Nome completo da empresa, como vem na fatura. */
+  legalName: varchar("legal_name", { length: 255 }),
   nif: varchar("nif", { length: 20 }),
   contactName: varchar("contact_name", { length: 255 }),
   contactEmail: varchar("contact_email", { length: 255 }),

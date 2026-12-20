@@ -7,6 +7,7 @@ import { createCharge } from "./create.ts";
 import { updateCharge } from "./update.ts";
 import { cancelCharge } from "./cancel.ts";
 import { setChargeBudget } from "./set_budget.ts";
+import { setChargeClassification } from "./set_classification.ts";
 import { createRefacturations } from "./create_refacturations.ts";
 import { getChargeLedger } from "./ledger.ts";
 import { topOpenChargesByGroup } from "./top_open_by_group.ts";
@@ -30,6 +31,10 @@ export const chargeRoutes = () => {
   route.patch(`${basePath}/:chargeId`, (ctx) => updateCharge(ctx, postgres));
   route.post(`${basePath}/:chargeId/cancel`, (ctx) => cancelCharge(ctx, postgres));
   route.patch(`${basePath}/:chargeId/budget`, (ctx) => setChargeBudget(ctx, postgres));
+  route.patch(
+    `${basePath}/:chargeId/classification`,
+    (ctx) => setChargeClassification(ctx, postgres),
+  );
   route.post(`${basePath}/:chargeId/refacturations`, (ctx) => createRefacturations(ctx, postgres));
   route.get(`${basePath}/:chargeId/ledger`, (ctx) => getChargeLedger(ctx, postgres));
 

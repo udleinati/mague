@@ -95,6 +95,7 @@
   </section>
 {{ /for }}
 
+{{# Só num ano sem orçamento principal: havendo, estas despesas são linhas dele. #}}
 {{ if report.offBudget.expenses.length > 0 }}
   {{ set _offTotal = report.offBudget.actualCents |> formatMoney }}
   <section class="mb-8">

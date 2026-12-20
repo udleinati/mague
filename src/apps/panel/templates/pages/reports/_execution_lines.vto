@@ -37,14 +37,14 @@
           </div>
         </td>
         <td class="text-right tabular-nums align-top">
-          {{ l.budgetedCents |> formatMoney }}
+          {{ if l.kind === "unplanned" }}-{{ else }}{{ l.budgetedCents |> formatMoney }}{{ /if }}
           {{ if l.approvedCents > 0 && l.fcrCents > 0 }}<div class="text-xs text-base-content/50 whitespace-nowrap">inclui {{ l.fcrCents |> formatMoney }} do FCR</div>{{ /if }}
         </td>
         <td class="text-right tabular-nums align-top">
           {{ l.actualCents |> formatMoney }}
           {{ if l.recoveredCents > 0 }}<div class="text-xs text-base-content/50 whitespace-nowrap">{{ l.grossCents |> formatMoney }} menos {{ l.recoveredCents |> formatMoney }} recuperados</div>{{ /if }}
         </td>
-        <td class="text-right tabular-nums align-top {{ if l.varianceCents < 0 }}text-error font-semibold{{ /if }}">{{ l.varianceCents |> formatMoney }}</td>
+        <td class="text-right tabular-nums align-top {{ if l.varianceCents < 0 && l.kind !== "unplanned" }}text-error font-semibold{{ /if }}">{{ if l.kind === "unplanned" }}-{{ else }}{{ l.varianceCents |> formatMoney }}{{ /if }}</td>
         <td class="align-top">
           {{ if l.budgetedCents > 0 }}
             <div class="flex items-center gap-2">
@@ -53,7 +53,7 @@
               </div>
               <span class="text-xs tabular-nums w-10 text-right">{{ String(l.executionPct) }}%</span>
             </div>
-          {{ else }}
+          {{ else if l.kind !== "unplanned" }}
             <span class="text-xs text-base-content/40">sem previsão</span>
           {{ /if }}
         </td>

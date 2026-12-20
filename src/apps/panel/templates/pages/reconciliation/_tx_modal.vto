@@ -110,7 +110,7 @@
               <li data-combobox-option
                   data-id="{{ s.id }}"
                   data-label="{{ s.name }}"
-                  data-haystack="{{ (s.name + ' ' + (s.nif ?? '')).toLowerCase() }}"
+                  data-haystack="{{ (s.name + ' ' + (s.legalName ?? '') + ' ' + (s.nif ?? '')).toLowerCase() }}"
                   data-recent-payables='{{ JSON.stringify(recentPayablesBySupplier[s.id] ?? []) }}'
                   class="px-3 py-2 text-sm hover:bg-base-200 cursor-pointer whitespace-nowrap truncate"
                   title="{{ s.name }}{{ if s.nif }} · NIF {{ s.nif }}{{ /if }}">
@@ -208,7 +208,7 @@
               <li data-combobox-option
                   data-id="{{ s.id }}"
                   data-label="{{ s.name }}"
-                  data-haystack="{{ (s.name + ' ' + (s.nif ?? '')).toLowerCase() }}"
+                  data-haystack="{{ (s.name + ' ' + (s.legalName ?? '') + ' ' + (s.nif ?? '')).toLowerCase() }}"
                   class="px-3 py-2 text-sm hover:bg-base-200 cursor-pointer whitespace-nowrap truncate"
                   title="{{ s.name }}{{ if s.nif }} · NIF {{ s.nif }}{{ /if }}">
                 <span class="font-semibold">{{ s.name }}</span>{{ if s.nif }}<span class="text-base-content/60"> · NIF {{ s.nif }}</span>{{ /if }}
