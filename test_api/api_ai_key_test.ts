@@ -210,6 +210,88 @@ async function seedTenant(label: string, text: string): Promise<Tenant> {
     settlementDate: "2026-03-05",
     notes: `Pago a ${SUPPLIER_CONTACT}`,
   });
+  ids.occupantId = occupantId;
+  ids.unitOccupantId = await sqlExec(
+    `SELECT id FROM core.unit_occupant WHERE occupant_id = '${occupantId}'`,
+  );
+  // Três pagamentos da quota: um com recibo, um por emitir e um dispensado.
+  const quota = await post("/charges", {
+    kind: "receivable",
+    unitId: ids.unitId,
+    chargeType: "quota",
+    description: `Quota ${text}`,
+    issueDate: "2026-03-01",
+    competencePeriod: "2026-03-01",
+    amountCents: 3000,
+  });
+  const deposits: string[] = [];
+  for (const day of ["10", "11", "12"]) {
+    const deposit = await post("/bank_transactions", {
+      bankAccountId: ids.bankAccountId,
+      transactionDate: `2026-03-${day}`,
+      amount: 1000,
+      description: `TRF SEPA DE ${PERSON.name.toUpperCase()}`,
+    });
+    await post("/settlements", {
+      settlementType: "bank_reconciliation",
+      debitChargeId: quota,
+      bankTransactionId: deposit,
+      amount: 1000,
+      settlementDate: `2026-03-${day}`,
+    });
+    deposits.push(deposit);
+  }
+  const emitted = await call("POST", condo(cid, "/receipts"), session, {
+    bankTransactionId: deposits[0],
+    unitId: ids.unitId,
+  });
+  assert(emitted.status < 300, `/receipts: ${emitted.status} ${emitted.text}`);
+  ids.receiptId = emitted.body.data.receiptId;
+  const skipped = await call("POST", condo(cid, "/receipts/skip"), session, {
+    bankTransactionId: deposits[2],
+    unitId: ids.unitId,
+    reason: `Recibo em papel para ${PERSON.name}`,
+  });
+  assert(skipped.status < 300, `/receipts/skip: ${skipped.status} ${skipped.text}`);
+  const policy = fileForm();
+  policy.set("validFrom", "2026-01-01");
+  policy.set("validTo", "2026-12-31");
+  ids.policyId = await post(`/units/${ids.unitId}/insurance`, policy);
+  ids.assemblyId = await post("/assemblies", {
+    type: "ordinary",
+    scheduledAt: "2026-03-20T18:00:00Z",
+    location: `Sala ${text}`,
+    notes: `Convocar ${PERSON.name}`,
+  });
+  const scheduled = await call("PATCH", condo(cid, `/assemblies/${ids.assemblyId}`), session, {
+    status: "scheduled",
+  });
+  assert(scheduled.status < 300, `marcar a assembleia: ${scheduled.status} ${scheduled.text}`);
+  await post(`/assemblies/${ids.assemblyId}/attendees`, {
+    unitId: ids.unitId,
+    occupantId,
+    permillageAtMeeting: 1000,
+    isProxy: true,
+    proxyHolderExternalName: SUPPLIER_CONTACT,
+  });
+  await post(`/assemblies/${ids.assemblyId}/attachments`, fileForm());
+  ids.documentId = await post("/documents", {
+    title: `Documento ${text}`,
+    description: `Entregue por ${PERSON.name}`,
+    category: "other",
+  });
+  await post(`/documents/${ids.documentId}/attachments`, fileForm());
+  await post(`/units/${ids.unitId}/payment-plans`, {
+    notes: "50 euros por mês",
+    internalNotes: `Combinado com ${PERSON.name}`,
+    endDate: "2026-12-31",
+  });
+  await post("/fcr-transfers", {
+    direction: "to_fcr",
+    amountCents: 100,
+    date: "2026-03-10",
+    reason: `Reforço pedido por ${PERSON.name}`,
+  });
   await post("/recurring_templates", {
     kind: "payable",
     description: `Contrato ${text}`,

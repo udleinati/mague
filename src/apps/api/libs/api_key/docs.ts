@@ -170,13 +170,17 @@ administrador, consultas e registas dados **de um só condomínio**.
 - **Quanto se gastou num fornecedor?** \`GET /suppliers\` para o id; depois
   \`GET /charges?kind=payable&supplierId=...&year=...\`. Ignora as \`cancelled\`.
 - **Estamos dentro do orçamento?** \`GET /reports/budget-execution?year=...\` e vê \`varianceCents\`.
-- **O que falta conciliar?** \`GET /bank_transactions?status=unreconciled,partial\`. Quantos faltam em
-  cada conta: \`GET /bank-accounts/with-stats\` (\`pendingCount\`).
+- **O que falta conciliar?** \`GET /bank_transactions?status=unreconciled,partial\`, e conta esses: o
+  \`pendingCount\` de \`GET /bank-accounts/with-stats\` não inclui os conciliados em parte.
 - **O que pagou um movimento do banco?** \`GET /settlements?bankTransactionId=...\` (vários ids
   separados por vírgulas): cada linha traz a cobrança ou despesa (\`debitCharge\`), a fração
   (\`unitId\`) e o valor. Ignora as \`reversed\`.
 - **Como foi paga uma cobrança ou despesa?** \`GET /settlements?chargeId=...\`; o movimento vem em
   \`bankTransaction\`.
+- **Quem está em atraso e já foi avisado?** \`GET /billing-reminders/overdue\`.
+- **Que frações têm o seguro em falta?** \`GET /insurance/units-status\` e vê \`aggregate\`.
+- **O que se decidiu numa assembleia?** \`GET /assemblies\` para o id; depois
+  \`GET /assemblies/{assemblyId}\` para a ordem de trabalhos e as votações.
 - **Registar uma conta a pagar a partir de uma foto ou PDF**:
   1. Lê na fatura o fornecedor, o número, as datas e o total com IVA. Se um valor não se lê bem,
      pergunta: não adivinhes.
