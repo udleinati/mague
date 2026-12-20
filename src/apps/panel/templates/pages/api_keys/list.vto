@@ -1,0 +1,119 @@
+{{ layout "layouts/admin.vto" { title, section, condominium, availableCondominiums, currentCondominiumId, currentUser } }}
+
+{{ layout "partials/page_header.vto" { title: "Keys para IA" } }}
+  {{ if enabled }}
+    <button type="button" class="btn btn-sm btn-primary" onclick="document.getElementById('modal_api_key').showModal()">
+      + Criar key
+    </button>
+  {{ /if }}
+{{ /layout }}
+
+<p class="text-sm text-base-content/70 leading-relaxed max-w-3xl mb-6">
+  Uma key deixa um assistente de IA (Claude Code, Codex, Cursor, n8n) consultar os dados deste
+  condomínio por ti. Vale 90 dias e podes ter 3 ativas, contando todos os teus condomínios. Deixa de funcionar se a revogares, se mudares
+  a tua senha ou se deixares de administrar o condomínio.
+</p>
+
+{{ if !enabled }}
+  <div class="alert alert-warning text-sm mb-6">As keys estão desligadas. As que já existem não funcionam.</div>
+{{ /if }}
+
+{{ if createdText }}
+  <div class="rounded-lg border border-success/30 bg-success/5 p-5 mb-6">
+    <div class="text-xs uppercase tracking-wider font-bold text-success mb-3">Key criada</div>
+    <pre class="px-4 py-3 rounded-md bg-base-200 text-sm font-mono whitespace-pre-wrap break-all select-all" id="api-key-created">{{ createdText }}</pre>
+    <div class="flex flex-wrap items-center gap-4 mt-4">
+      <button type="button" class="btn btn-sm btn-outline"
+              onclick="var b=this;navigator.clipboard.writeText(document.getElementById('api-key-created').textContent).then(function(){b.textContent='Copiado';setTimeout(function(){b.textContent='Copiar tudo'},2000)})">Copiar tudo</button>
+      <p class="text-sm text-base-content/70">
+        Cola isto no teu assistente de IA. <strong>A key só aparece agora</strong>: se a perderes, revoga-a e cria outra.
+      </p>
+    </div>
+  </div>
+{{ /if }}
+
+{{ layout "partials/table_card.vto" { title: "As tuas keys", count: String(keys.length) } }}
+  <table class="table table-sm">
+    <thead>
+      <tr class="text-base-content/40 text-[10px] uppercase tracking-widest">
+        <th class="pl-4">Nome</th>
+        <th>Key</th>
+        <th>Acesso</th>
+        <th>Estado</th>
+        <th>Validade</th>
+        <th>Último uso</th>
+        <th class="pr-4 text-right">Ações</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{ if keys.length === 0 }}
+        <tr><td colspan="7" class="p-8 text-center text-base-content/50">Ainda não criaste nenhuma key.</td></tr>
+      {{ else }}
+        {{ for k of keys }}
+          <tr class="hover:bg-base-200/30 border-t border-base-100 text-sm">
+            <td class="pl-4 font-bold">{{ k.name }}</td>
+            <td class="font-mono text-base-content/60 whitespace-nowrap">…{{ k.last4 }}</td>
+            <td class="whitespace-nowrap">{{ k.access === "write" ? "Leitura e escrita" : "Só leitura" }}</td>
+            <td class="whitespace-nowrap">{{ include "partials/status_badge.vto" { label: k.badge.label, tone: k.badge.tone, size: "xs" } }}</td>
+            <td class="whitespace-nowrap">{{ k.expiresAt |> formatDate }}</td>
+            <td class="whitespace-nowrap">{{ if k.lastUsedAt }}{{ k.lastUsedAt |> formatDate }}{{ else }}<span class="text-base-content/50">Nunca</span>{{ /if }}</td>
+            <td class="pr-4 text-right">
+              {{ if k.status === "active" }}
+                <form method="post" action="/admin/c/{{ currentCondominiumId }}/api-keys/{{ k.id }}/revoke" class="inline"
+                      data-confirm-title="Revogar a key?"
+                      data-confirm-body="A IA que a usa perde o acesso de imediato. Não dá para voltar atrás."
+                      data-confirm-ok="Revogar"
+                      data-confirm-danger="true">
+                  <button type="submit" class="btn btn-xs btn-ghost text-error">Revogar</button>
+                </form>
+              {{ /if }}
+            </td>
+          </tr>
+        {{ /for }}
+      {{ /if }}
+    </tbody>
+  </table>
+{{ /layout }}
+
+{{ if enabled }}
+  <dialog id="modal_api_key" class="modal">
+    <div class="modal-box max-w-lg">
+      <form method="dialog"><button class="btn btn-sm btn-circle btn-ghost absolute right-2 top-2" aria-label="Fechar">✕</button></form>
+      <h3 class="font-bold text-lg mb-3">Criar key</h3>
+      <div class="rounded-lg border border-warning/30 bg-warning/5 p-4 text-sm leading-relaxed mb-4">
+        <p class="font-semibold mb-1">A IA vai ler os dados deste condomínio.</p>
+        <p>
+          Frações, cobranças, despesas, fornecedores, orçamentos, ocorrências, patologias, vistorias e
+          relatórios. Nomes, NIF, emails e telefones vão escondidos (***), mas os
+          <strong>textos livres</strong>, como descrições e notas, podem ter dados pessoais que não
+          conseguimos esconder. O que a IA ler passa também pela empresa que a fornece.
+        </p>
+      </div>
+      <form method="post" action="/admin/c/{{ currentCondominiumId }}/api-keys" class="space-y-3">
+        <div class="form-control">
+          <label class="label" for="api_key_name"><span class="label-text font-medium">Nome</span></label>
+          <input type="text" id="api_key_name" name="name" class="input input-bordered" required maxlength="60" placeholder="Ex.: Claude no portátil" autocomplete="off">
+        </div>
+        <fieldset class="form-control">
+          <legend class="label"><span class="label-text font-medium">O que pode fazer</span></legend>
+          <label class="flex items-start gap-3 cursor-pointer py-1">
+            <input type="radio" name="access" value="read" class="radio radio-sm mt-0.5" checked>
+            <span class="text-sm">Só ler</span>
+          </label>
+          <label class="flex items-start gap-3 cursor-pointer py-1">
+            <input type="radio" name="access" value="write" class="radio radio-sm mt-0.5">
+            <span class="text-sm">Ler e escrever: criar despesas com a fatura anexada; criar e alterar ocorrências, patologias, vistorias e rascunhos de orçamento. Nunca apaga nem paga.</span>
+          </label>
+        </fieldset>
+        <div class="form-control">
+          <label class="label" for="api_key_password"><span class="label-text font-medium">A tua senha</span></label>
+          <input type="password" id="api_key_password" name="password" class="input input-bordered" required autocomplete="current-password">
+        </div>
+        <div class="modal-action">
+          <button type="submit" class="btn btn-sm btn-primary">Criar key</button>
+        </div>
+      </form>
+    </div>
+    <form method="dialog" class="modal-backdrop"><button>Fechar</button></form>
+  </dialog>
+{{ /if }}

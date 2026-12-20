@@ -1,4 +1,4 @@
-import { assertStringIncludes } from "@std/assert";
+import { assertEquals, assertStringIncludes } from "@std/assert";
 import { Hono } from "hono";
 import { AppError } from "$api/libs/error/app_error.ts";
 import { errorHandler } from "./error.ts";
@@ -25,4 +25,27 @@ Deno.test("errorHandler: o log grava o cid do path, não o header x-condominium-
   }
 
   assertStringIncludes(lines[0], "cid=A ");
+});
+
+Deno.test("errorHandler: erro da BD não mostra tabelas nem constraints ao cliente", async () => {
+  const app = new Hono();
+  app.get("/v1/x", () => {
+    throw new AppError({
+      message: "Já existe um registo com estes dados.",
+      statusCode: 409,
+      code: "UNIQUE_VIOLATION",
+      detail: { sqlState: "23505", table: "user", constraint: "user_email_unique" },
+    });
+  });
+  app.onError(errorHandler);
+  const original = console.error;
+  console.error = () => {};
+  try {
+    const body = await (await app.request("/v1/x")).json();
+    assertEquals(body, {
+      error: { code: "UNIQUE_VIOLATION", message: "Já existe um registo com estes dados." },
+    });
+  } finally {
+    console.error = original;
+  }
 });

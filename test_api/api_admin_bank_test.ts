@@ -105,7 +105,7 @@ describe("admin bank_transactions + reconciliation", () => {
 
   it("allocateToUnit - wrong sign (debit tx) devolve erro", async () => {
     // KNOWN: o handler tenta mapear para WRONG_SIGN/400 mas a mensagem
-    // da raise SQL é embrulhada por "Error: Failed query…" e o
+    // da raise SQL nunca sai do postgres.ts (ADR 0042) e o
     // includes('amount > 0') não matcha - então devolve 500 DB_ERROR.
     // Bug a corrigir separado; teste assegura que pelo menos não devolve 2xx.
     const { data: debitTx } = await client.admin.createBankTransaction(

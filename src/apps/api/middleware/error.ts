@@ -11,6 +11,8 @@ function severityFor(status: number): "info" | "warn" | "error" {
 }
 
 function logApiError(c: Context, err: unknown, status: number) {
+  // Chamada de API key: já ficou registada, e a mensagem pode citar valores.
+  if (c.get("apiKeyId") && status < 500) return;
   // Nunca do header: o cliente escolhe-o e o log passava a mentir sobre o tenant.
   const condo = c.req.param("cid") ?? (c.var as { condominiumId?: string | null }).condominiumId ??
     null;
@@ -55,8 +57,10 @@ export const errorHandler: ErrorHandler = (err, c: Context) => {
   if (err instanceof AppError) {
     logApiError(c, err, err.statusCode);
     if (isApiRoute) {
+      // Erro da BD: nomes de tabelas e constraints ficam só no log.
+      const detail = err.detail && "sqlState" in err.detail ? undefined : err.detail;
       return c.json(
-        { error: { code: err.code, message: err.message, detail: err.detail } },
+        { error: { code: err.code, message: err.message, detail } },
         err.statusCode as 400,
       );
     }

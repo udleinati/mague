@@ -24,6 +24,7 @@ import { registerPathologyMethods } from "./admin/pathology.ts";
 import { registerPaymentPlanMethods } from "./admin/payment_plan.ts";
 import { registerDashboardMethods } from "./admin/dashboard.ts";
 import { registerReportMethods } from "./admin/report.ts";
+import { registerApiKeyMethods } from "./admin/api_key.ts";
 
 export class ManagerResource {
   constructor(
@@ -128,3 +129,4 @@ registerPathologyMethods();
 registerPaymentPlanMethods();
 registerDashboardMethods();
 registerReportMethods();
+registerApiKeyMethods();

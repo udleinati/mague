@@ -242,7 +242,7 @@ describe("admin reconciliation - reverse negative + re-allocate + ignore", () =>
         body: JSON.stringify({ supplierId }),
       },
     );
-    // O handler embrulha a exception em 500 DB_ERROR (mensagem PT do raise).
+    // O handler embrulha a exception em 500 DB_ERROR (mensagem genérica, ADR 0042).
     assertEquals(resp.status >= 400, true);
     assertEquals(resp.status < 600, true);
     await resp.body?.cancel();

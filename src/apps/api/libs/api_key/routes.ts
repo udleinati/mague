@@ -1,0 +1,510 @@
+// Rotas que uma API key pode chamar. Fora desta lista é tudo recusado, e a documentação
+// para a IA sai daqui: abrir uma rota e documentá-la é a mesma alteração. Ver ADR 0042.
+
+import { INSPECTION_CATEGORIES } from "$api/libs/postgres/schemas/inspection.ts";
+import { PATHOLOGY_CATEGORIES } from "$api/libs/postgres/schemas/pathology.ts";
+import { TICKET_CATEGORIES } from "$api/libs/postgres/schemas/ticket.ts";
+import { env } from "$config/env.ts";
+import * as shapes from "./shapes.ts";
+import type { Shape } from "./shapes.ts";
+
+export const API_KEY_BASE_PATH = "/v1/admin/condominiums/:cid";
+
+export interface Param {
+  text: string;
+  example: unknown;
+  required?: true;
+  /** Só aceita o valor do exemplo. */
+  fixed?: true;
+}
+export type Params = Record<string, Param>;
+
+export interface ApiKeyRoute {
+  method: "GET" | "POST" | "PATCH";
+  /** Relativo a `API_KEY_BASE_PATH`, igual ao do router. */
+  path: string;
+  title: string;
+  when: string;
+  limits?: string;
+  query?: Params;
+  body?: Params;
+  /** Nome da entidade em `ENTITIES`. */
+  returns: keyof typeof ENTITIES;
+  list?: true;
+  /** Recebe um ficheiro (`multipart/form-data`) em vez de JSON. */
+  upload?: true;
+  /** Campos que a escrita não volta a ler: vinham vazios e enganavam a IA. */
+  omits?: string[];
+}
+
+export const ENTITIES = {
+  "Fração": shapes.unit,
+  "Cobrança ou despesa": shapes.charge,
+  "Anexo": shapes.attachment,
+  "Fornecedor": shapes.supplier,
+  "Rubrica": shapes.account,
+  "Orçamento": shapes.budget,
+  "Linha de orçamento": shapes.budgetLine,
+  "Lançamento recorrente": shapes.recurring,
+  "Ocorrência": shapes.ticket,
+  "Patologia": shapes.pathology,
+  "Vistoria": shapes.inspection,
+  "Indicadores": shapes.metrics,
+  "Execução do orçamento": shapes.budgetExecution,
+  "Execução por assembleia": shapes.assemblyExecution,
+  "Contas do ano": shapes.annualAccounts,
+  "Previsão de caixa": shapes.cashflow,
+  "Movimentos do ano": shapes.cashMovements,
+} satisfies Record<string, Shape>;
+
+const p = (text: string, example: unknown): Param => ({ text, example });
+const req = (text: string, example: unknown): Param => ({ text, example, required: true });
+const oneOf = (values: readonly string[]) => values.map((v) => `\`${v}\``).join(", ");
+const optionalAll = (params: Params): Params =>
+  Object.fromEntries(
+    Object.entries(params).map(([k, { text, example }]) => [k, { text, example }]),
+  );
+
+const yearQuery: Params = { year: p("Ano, com 4 algarismos.", 2026) };
+const ticketCategories = "`elevator` (elevador), `lighting` (iluminação), `plumbing` (água e " +
+  "esgotos), `hvac` (ventilação e climatização), `common_area` (zona comum), `facade` (fachada), " +
+  "`parking` (estacionamento), `garden` (jardim), `security` (segurança), `cleaning` (limpeza) " +
+  "ou `other` (outra)";
+const pathologyCategories = "`crack` (fissura), `infiltration` (infiltração), `humidity` " +
+  "(humidade), `efflorescence` (salitre), `detachment` (descolamento), `corrosion` (corrosão), " +
+  "`mould` (bolor), `structural` (estrutural) ou `other` (outra)";
+const inspectionCategories = "`fire_extinguisher` (extintores), `fire_detection` (deteção de " +
+  "incêndio), `elevator` (elevador), `gas` (gás), `electricity` (eletricidade), " +
+  "`lightning_rod` (para-raios), `hvac` (climatização), `pool` (piscina), `antenna` (antena) ou " +
+  "`other` (outra)";
+
+const ticketTexts: Params = {
+  title: req("Título, até 200 caracteres.", "Lâmpada fundida no 2º andar"),
+  category: req(`Categoria: ${ticketCategories}.`, "lighting"),
+  description: p("Descrição, até 5000 caracteres.", "A luz do patamar não acende."),
+  priority: p("`low`, `normal`, `high` ou `urgent`. Por omissão, `normal`.", "normal"),
+  location: p("Local no prédio, até 200 caracteres.", "Patamar do 2º andar"),
+};
+// Só na criação: mudar a fração depois mostrava a ocorrência a outros condóminos.
+const ticketBody: Params = {
+  ...ticketTexts,
+  unitId: p("Fração a que diz respeito. Omite se for de todo o prédio.", "k3J9xQ2mZa"),
+};
+const pathologyBody: Params = {
+  title: req("Título, até 255 caracteres.", "Fissura na fachada norte"),
+  category: req(`Tipo: ${pathologyCategories}.`, "crack"),
+  affectsCommonArea: p(
+    "`true` se afeta as partes comuns. Tem de haver isto ou `unitIds`.",
+    true,
+  ),
+  unitIds: p(
+    "Lista de frações afetadas. Numa alteração substitui a lista inteira: envia todas.",
+    ["k3J9xQ2mZa"],
+  ),
+  description: p("Descrição com o local, até 4000 caracteres.", "Cerca de 40 cm, junto à janela."),
+  detectedAt: p("Data em que foi detetada. Por omissão, hoje.", "2026-02-10"),
+  resolutionNotes: p("O que foi feito, até 4000 caracteres.", "Selada com mástique."),
+};
+const inspectionBody: Params = {
+  category: req(`Tipo: ${inspectionCategories}.`, "elevator"),
+  description: req("Descrição, até 500 caracteres.", "Inspeção periódica do elevador"),
+  validUntil: req("Validade.", "2027-06-15"),
+  lastDoneDate: p("Última vez que foi feita.", "2025-06-15"),
+  notifyDaysBefore: p("Dias de antecedência do aviso, de 0 a 365. Por omissão, 30.", 30),
+  supplierId: p("Fornecedor que a faz.", "s8Lw02KdPq"),
+  notes: p("Notas, até 2000 caracteres.", "Pedir o certificado."),
+};
+const budgetBody: Params = {
+  notes: p("Título ou notas.", "Orçamento ordinário 2027"),
+  fcrPercentage: p(
+    "Percentagem para o fundo comum de reserva, em texto. Por omissão, `10.00`.",
+    "10.00",
+  ),
+  installments: p("Número de prestações, de 1 a 120. Só nos suplementares.", 6),
+};
+
+const expenseBody: Params = {
+  kind: { ...req("Sempre `payable`: uma key só cria despesas.", "payable"), fixed: true },
+  description: req(
+    "O que é, sem nomes nem NIF de pessoas.",
+    "Manutenção do elevador - março",
+  ),
+  amountCents: req("Total a pagar, com IVA, em cêntimos.", 15990),
+  issueDate: req("Data da fatura.", "2026-03-01"),
+  dueDate: p(
+    "Data limite de pagamento. Sem ela, a despesa nunca aparece como vencida.",
+    "2026-03-31",
+  ),
+  competencePeriod: p(
+    "Mês a que diz respeito, sempre com o dia 1. Por omissão, o mês de `issueDate`.",
+    "2026-03-01",
+  ),
+  supplierId: p("Fornecedor.", "s8Lw02KdPq"),
+  accountId: p("Rubrica. Normalmente é a `accountId` do fornecedor.", "a7Tn51RvBc"),
+  invoiceNumber: p("Número da fatura, até 100 caracteres.", "FT 2026/118"),
+  note: p("Nota interna: os condóminos não a veem.", "Fatura em papel no arquivo."),
+};
+
+const draftOnly = "Só funciona em orçamentos em rascunho (`draft`).";
+
+export const API_KEY_ROUTES: ApiKeyRoute[] = [
+  {
+    method: "GET",
+    path: "/units",
+    title: "Listar frações",
+    when: "Para saber que frações existem, quem deve e quanto, e para obter o id de uma fração.",
+    limits: "Devolve todas de uma vez, sem páginas.",
+    returns: "Fração",
+    list: true,
+  },
+  {
+    method: "GET",
+    path: "/units/:unitId",
+    title: "Ver uma fração",
+    when: "Quando já tens o id e só precisas dessa fração.",
+    returns: "Fração",
+  },
+  {
+    method: "GET",
+    path: "/charges",
+    title: "Listar cobranças e despesas",
+    when: "Para procurar despesas do condomínio (`kind=payable`) ou cobranças às frações " +
+      "(`kind=receivable`).",
+    limits: "Sem `page` devolve até 500. Com `page`, a resposta traz `pagination` com `page`, " +
+      "`perPage`, `total` e `totalPages`.",
+    query: {
+      kind: p("`payable` (despesas) ou `receivable` (cobranças).", "payable"),
+      status: p(
+        "Um estado, ou `open_any` para tudo o que está por pagar.",
+        "open_any",
+      ),
+      year: p("Ano a que dizem respeito.", 2026),
+      competence_from: p("Desde esta data, inclusive.", "2026-01-01"),
+      competence_to: p("Até esta data, inclusive.", "2026-03-31"),
+      unitId: p("Só desta fração.", "k3J9xQ2mZa"),
+      supplierId: p("Só deste fornecedor.", "s8Lw02KdPq"),
+      chargeType: p("Só desta origem.", "expense"),
+      search: p("Texto no código, na descrição ou na fração.", "elevador"),
+      page: p("Página, a começar em 1.", 1),
+      perPage: p("Quantas por página. Por omissão, 500.", 100),
+    },
+    returns: "Cobrança ou despesa",
+    list: true,
+  },
+  {
+    method: "GET",
+    path: "/charges/:chargeId",
+    title: "Ver uma cobrança ou despesa",
+    when: "Quando já tens o id.",
+    returns: "Cobrança ou despesa",
+  },
+  {
+    method: "POST",
+    path: "/charges",
+    title: "Criar uma despesa",
+    when: "Para registar uma conta a pagar, por exemplo a partir da foto de uma fatura. Fica por " +
+      "pagar (`open`) e conta logo nos relatórios; não faz nenhum pagamento.",
+    limits: "Uma key não altera nem cancela despesas: um engano corrige-se na aplicação.",
+    body: expenseBody,
+    returns: "Cobrança ou despesa",
+    omits: ["unit", "supplier", "account", "recoveredAmount"],
+  },
+  {
+    method: "GET",
+    path: "/charges/:chargeId/attachments",
+    title: "Ver os anexos de uma despesa",
+    when: "Para saber se a fatura já lá está. Não traz o ficheiro nem o nome dele.",
+    returns: "Anexo",
+    list: true,
+  },
+  {
+    method: "POST",
+    path: "/charges/:chargeId/attachments",
+    title: "Anexar a fatura",
+    when: "Para guardar a foto ou o PDF na despesa. Um ficheiro por pedido.",
+    limits:
+      `JPEG, PNG, WEBP, HEIC ou PDF, até ${env.upload.maxFileSizeMb} MB. As fotos JPEG e PNG ` +
+      "grandes são reduzidas e guardadas em JPEG: não precisas de as tratar antes.",
+    body: { file: req("O ficheiro, com o seu tipo.", "fatura.jpg") },
+    upload: true,
+    returns: "Anexo",
+  },
+  {
+    method: "GET",
+    path: "/suppliers",
+    title: "Listar fornecedores",
+    when: "Para obter o id de um fornecedor ou saber quem presta serviços.",
+    limits: "NIF, nome legal e contactos vêm mascarados.",
+    returns: "Fornecedor",
+    list: true,
+  },
+  {
+    method: "GET",
+    path: "/chart_of_accounts",
+    title: "Listar rubricas",
+    when: "Para obter o `accountId` de uma linha de orçamento ou perceber uma despesa.",
+    returns: "Rubrica",
+    list: true,
+  },
+  {
+    method: "GET",
+    path: "/recurring_templates",
+    title: "Listar lançamentos recorrentes",
+    when: "Para ver contratos e gastos que se repetem.",
+    returns: "Lançamento recorrente",
+    list: true,
+  },
+  {
+    method: "GET",
+    path: "/budgets",
+    title: "Listar orçamentos",
+    when: "Para ver orçamentos de vários anos, já com as linhas.",
+    returns: "Orçamento",
+    list: true,
+  },
+  {
+    method: "GET",
+    path: "/budgets/:budgetId",
+    title: "Ver um orçamento",
+    when: "Quando já tens o id, ou para conferir um rascunho depois de o alterar.",
+    returns: "Orçamento",
+  },
+  {
+    method: "POST",
+    path: "/budgets",
+    title: "Criar um rascunho de orçamento",
+    when: "Para preparar a proposta de um ano. Nasce sempre em rascunho; aprovar e emitir quotas " +
+      "faz-se na aplicação.",
+    limits: "Podem existir vários do mesmo ano: confirma em `GET /budgets` antes de criar outro.",
+    body: {
+      year: req("Ano, de 2000 a 2100.", 2027),
+      ...budgetBody,
+      parentBudgetId: p(
+        "Orçamento principal do mesmo ano. Se vier, este é suplementar e `installments` é " +
+          "obrigatório.",
+        "b5Yh77NcXe",
+      ),
+    },
+    returns: "Orçamento",
+  },
+  {
+    method: "PATCH",
+    path: "/budgets/:budgetId",
+    title: "Alterar um rascunho de orçamento",
+    when: "Para mudar o título, a percentagem do fundo ou as prestações.",
+    limits: draftOnly,
+    body: budgetBody,
+    returns: "Orçamento",
+  },
+  {
+    method: "POST",
+    path: "/budgets/:budgetId/lines",
+    title: "Acrescentar uma linha a um rascunho",
+    when: "Para prever o valor anual de uma rubrica.",
+    limits: draftOnly,
+    body: {
+      accountId: req("Rubrica, de `GET /chart_of_accounts`.", "a7Tn51RvBc"),
+      annualAmount: req("Valor do ano, em cêntimos, sem casas decimais.", 180000),
+      notes: p("Notas.", "Contrato revisto em janeiro."),
+    },
+    returns: "Linha de orçamento",
+  },
+  {
+    method: "PATCH",
+    path: "/budgets/:budgetId/lines/:lineId",
+    title: "Alterar uma linha de um rascunho",
+    when: "Para corrigir o valor ou as notas de uma linha.",
+    limits: draftOnly,
+    body: {
+      annualAmount: p("Valor do ano, em cêntimos, sem casas decimais.", 195000),
+      notes: p("Notas.", "Contrato revisto em janeiro."),
+    },
+    returns: "Linha de orçamento",
+  },
+  {
+    method: "GET",
+    path: "/tickets",
+    title: "Listar ocorrências",
+    when: "Para ver pedidos e avarias do prédio.",
+    limits: "Os comentários só vêm ao pedir uma ocorrência pelo id.",
+    query: {
+      status: p("`open`, `in_progress`, `resolved` ou `closed`.", "open"),
+      category: p(`Uma de: ${oneOf(TICKET_CATEGORIES)}.`, "lighting"),
+      priority: p("`low`, `normal`, `high` ou `urgent`.", "high"),
+      unitId: p("Só desta fração.", "k3J9xQ2mZa"),
+    },
+    returns: "Ocorrência",
+    list: true,
+  },
+  {
+    method: "GET",
+    path: "/tickets/:ticketId",
+    title: "Ver uma ocorrência",
+    when: "Para ler a ocorrência com os comentários.",
+    returns: "Ocorrência",
+  },
+  {
+    method: "POST",
+    path: "/tickets",
+    title: "Criar uma ocorrência",
+    when: "Para registar um pedido ou avaria. Fica visível só à administração.",
+    body: ticketBody,
+    returns: "Ocorrência",
+  },
+  {
+    method: "PATCH",
+    path: "/tickets/:ticketId",
+    title: "Alterar uma ocorrência",
+    when:
+      "Para corrigir ou completar uma ocorrência. Mudar o estado, a fração ou quem a vê faz-se " +
+      "na aplicação, porque avisa ou mostra a outras pessoas.",
+    limits: "Se a ocorrência já é visível aos condóminos, eles veem o texto novo.",
+    body: {
+      ...optionalAll(ticketTexts),
+      resolutionNotes: p("O que foi feito, até 5000 caracteres.", "Lâmpada trocada."),
+    },
+    returns: "Ocorrência",
+  },
+  {
+    method: "GET",
+    path: "/pathologies",
+    title: "Listar patologias",
+    when: "Para ver os problemas de construção registados no prédio.",
+    returns: "Patologia",
+    list: true,
+  },
+  {
+    method: "GET",
+    path: "/pathologies/:pathologyId",
+    title: "Ver uma patologia",
+    when: "Quando já tens o id.",
+    returns: "Patologia",
+  },
+  {
+    method: "POST",
+    path: "/pathologies",
+    title: "Criar uma patologia em rascunho",
+    when: "Para registar um problema de construção. Nasce em rascunho, só a administração a vê.",
+    body: pathologyBody,
+    returns: "Patologia",
+    omits: ["units"],
+  },
+  {
+    method: "PATCH",
+    path: "/pathologies/:pathologyId",
+    title: "Alterar uma patologia",
+    when: "Para corrigir ou completar o registo. Mudar o estado faz-se na aplicação.",
+    limits: "Se já não está em rascunho, os condóminos veem o texto novo.",
+    body: optionalAll(pathologyBody),
+    returns: "Patologia",
+    omits: ["units"],
+  },
+  {
+    method: "GET",
+    path: "/inspections",
+    title: "Listar vistorias",
+    when: "Para ver inspeções obrigatórias e quando vencem.",
+    query: {
+      status: p("`ok`, `due_soon`, `expired` ou `inactive`.", "due_soon"),
+      category: p(`Uma de: ${oneOf(INSPECTION_CATEGORIES)}.`, "elevator"),
+    },
+    returns: "Vistoria",
+    list: true,
+  },
+  {
+    method: "GET",
+    path: "/inspections/:inspectionId",
+    title: "Ver uma vistoria",
+    when: "Quando já tens o id.",
+    returns: "Vistoria",
+  },
+  {
+    method: "POST",
+    path: "/inspections",
+    title: "Criar uma vistoria",
+    when: "Para registar uma inspeção e a sua validade. Nasce inativa, só a administração a vê: " +
+      "para aparecer aos condóminos e dar avisos, ativa-se na aplicação.",
+    body: inspectionBody,
+    returns: "Vistoria",
+    omits: ["supplier"],
+  },
+  {
+    method: "PATCH",
+    path: "/inspections/:inspectionId",
+    title: "Alterar uma vistoria",
+    when: "Para atualizar datas, fornecedor ou notas.",
+    limits: "Se está ativa, os condóminos veem a alteração.",
+    body: optionalAll(inspectionBody),
+    returns: "Vistoria",
+    omits: ["supplier"],
+  },
+  {
+    method: "GET",
+    path: "/dashboard/metrics",
+    title: "Indicadores de cobrança",
+    when: "Para uma visão rápida de quantas quotas estão pagas.",
+    query: { ...yearQuery, month: p("Mês do valor recebido.", "2026-03") },
+    returns: "Indicadores",
+  },
+  {
+    method: "GET",
+    path: "/reports/budget-execution",
+    title: "Execução do orçamento",
+    when: "Para comparar o previsto com o gasto, rubrica a rubrica.",
+    query: yearQuery,
+    returns: "Execução do orçamento",
+  },
+  {
+    method: "GET",
+    path: "/reports/assembly-execution",
+    title: "Execução por assembleia",
+    when: "Para ver o que cada assembleia aprovou, quanto se gastou e quanto se cobrou.",
+    returns: "Execução por assembleia",
+  },
+  {
+    method: "GET",
+    path: "/reports/annual-accounts",
+    title: "Contas do ano",
+    when: "Para o resumo que vai à assembleia ordinária.",
+    query: yearQuery,
+    returns: "Contas do ano",
+  },
+  {
+    method: "GET",
+    path: "/reports/cashflow",
+    title: "Previsão de caixa",
+    when: "Para saber se o dinheiro chega nos próximos meses.",
+    query: { months: p("Meses a prever, de 1 a 36. Por omissão, 12.", 6) },
+    returns: "Previsão de caixa",
+  },
+  {
+    method: "GET",
+    path: "/reports/cash-movements",
+    title: "Movimentos do ano",
+    when: "Para entradas e saídas somadas por mês e por rubrica.",
+    query: yearQuery,
+    returns: "Movimentos do ano",
+  },
+];
+
+export function responseShape(route: ApiKeyRoute): Shape {
+  return Object.fromEntries(
+    Object.entries(ENTITIES[route.returns]).filter(([key]) => !route.omits?.includes(key)),
+  );
+}
+
+const byPattern = new Map(
+  API_KEY_ROUTES.map((r) => [`${r.method} ${API_KEY_BASE_PATH}${r.path}`, r]),
+);
+
+/** Rota aberta a keys para este método e padrão do router; undefined = recusar. */
+export function findApiKeyRoute(method: string, pattern: string): ApiKeyRoute | undefined {
+  return byPattern.get(`${method} ${pattern}`);
+}
+
+// Categorias novas no schema têm de ser explicadas à IA.
+export const CATEGORY_TEXTS = [
+  [TICKET_CATEGORIES, ticketCategories],
+  [PATHOLOGY_CATEGORIES, pathologyCategories],
+  [INSPECTION_CATEGORIES, inspectionCategories],
+] as const;

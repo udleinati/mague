@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { env } from "$config/env.ts";
 import { errorHandler, notFoundHandler } from "./middleware/error.ts";
+import { renderApiKeyDocs } from "./libs/api_key/docs.ts";
 import { apiV1 } from "./modules/router.ts";
 import type { ApiEnv } from "./middleware/api_auth.ts";
 
@@ -26,6 +27,12 @@ if (env.corsOrigins.length > 0) {
 
 // Health check
 app.get("/health", (c) => c.json({ status: "ok", env: env.environment }));
+
+// Documentação pública para IA. Só existe com as API keys ligadas (ADR 0042).
+if (env.apiKeysEnabled) {
+  const docs = renderApiKeyDocs(env.apiBaseUrl);
+  app.get("/ai.md", (c) => c.body(docs, 200, { "Content-Type": "text/markdown; charset=utf-8" }));
+}
 
 // API v1
 app.route("/v1", apiV1);

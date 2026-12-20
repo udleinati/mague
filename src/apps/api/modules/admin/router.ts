@@ -26,6 +26,7 @@ import { pathologyRoutes } from "./pathology/router.ts";
 import { paymentPlanRoutes } from "./payment_plan/router.ts";
 import { dashboardRoutes } from "./dashboard/router.ts";
 import { reportRoutes } from "./report/router.ts";
+import { apiKeyRoutes } from "./api_key/router.ts";
 
 const adminRoutesCombined = new Hono<ApiEnv>();
 adminRoutesCombined.route("/", adminCondominiumRoutes());
@@ -54,5 +55,6 @@ adminRoutesCombined.route("/", pathologyRoutes());
 adminRoutesCombined.route("/", paymentPlanRoutes());
 adminRoutesCombined.route("/", dashboardRoutes());
 adminRoutesCombined.route("/", reportRoutes());
+adminRoutesCombined.route("/", apiKeyRoutes());
 
 export default adminRoutesCombined;

@@ -25,6 +25,8 @@ DECLARE
   v_snapshot  jsonb;
   v_before    jsonb;
   v_after     jsonb;
+  -- Hashes nunca entram no log de auditoria.
+  v_secrets   constant text[] := ARRAY['password_hash', 'key_hash'];
 BEGIN
   -- Skip tabelas marcadas (defesa extra; o attach já filtra por skip_list,
   -- mas se alguém attachar manualmente fica seguro).
@@ -39,13 +41,13 @@ BEGIN
   -- SQL NULL - por isso usamos NULLIF para tratar JSON null como ausência.
   IF TG_OP = 'INSERT' THEN
     v_action   := 'insert';
-    v_new      := to_jsonb(NEW);
+    v_new      := to_jsonb(NEW) - v_secrets;
     v_actor    := NULLIF(v_new -> 'created_by', 'null'::jsonb);
     v_snapshot := v_new;
   ELSIF TG_OP = 'UPDATE' THEN
     v_action := 'update';
-    v_new    := to_jsonb(NEW);
-    v_old    := to_jsonb(OLD);
+    v_new    := to_jsonb(NEW) - v_secrets;
+    v_old    := to_jsonb(OLD) - v_secrets;
     -- Em soft-delete (deleted_by passa de NULL para valor), prioriza deleted_by
     v_actor  := COALESCE(
       NULLIF(v_new -> 'deleted_by', 'null'::jsonb),
@@ -63,7 +65,7 @@ BEGIN
     v_snapshot := v_new;
   ELSE -- DELETE
     v_action   := 'delete';
-    v_old      := to_jsonb(OLD);
+    v_old      := to_jsonb(OLD) - v_secrets;
     v_actor    := NULLIF(v_old -> 'deleted_by', 'null'::jsonb);
     v_snapshot := v_old;  -- estado pré-delete preservado
   END IF;

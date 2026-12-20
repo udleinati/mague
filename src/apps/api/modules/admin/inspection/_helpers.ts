@@ -179,6 +179,7 @@ export async function createInspection(
       notes?: string | null;
       supplierId?: string | null;
     };
+    isActive: boolean;
   },
 ): Promise<InspectionSelect> {
   const insert: InspectionInsert = {
@@ -190,6 +191,7 @@ export async function createInspection(
     notifyDaysBefore: args.data.notifyDaysBefore ?? 30,
     notes: args.data.notes ?? null,
     supplierId: args.data.supplierId ?? null,
+    isActive: args.isActive,
     createdBy: args.actor,
   };
   const inserted = await postgres.query((db) =>
@@ -301,6 +303,7 @@ import {
   softDeleteAttachmentsForEntity,
   uploadAttachment as sharedUpload,
 } from "$api/libs/attachments/mod.ts";
+import { shrinkImage } from "$api/libs/attachments/shrink_image.ts";
 
 export async function addAttachment(
   postgres: Postgres,
@@ -319,9 +322,7 @@ export async function addAttachment(
     entityType: "inspection",
     entityId: args.inspectionId,
     actor: args.actor,
-    filename: args.filename,
-    mimeType: args.mimeType,
-    bytes: args.bytes,
+    ...await shrinkImage(args),
   });
   return att as unknown as InspectionAttachmentSelect;
 }

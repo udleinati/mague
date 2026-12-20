@@ -23,15 +23,16 @@ cada um dizem o que procurar num diff.
 
 ## Autenticação, papéis e multi-tenant
 
-| ADR                                                   | Decisão                                                                           |
-| ----------------------------------------------------- | --------------------------------------------------------------------------------- |
-| [0002](0002-user-role-consolidation.md)               | `user.role` só distingue o Super; os outros papéis derivam das relações           |
-| [0003](0003-portal-visibility-scope.md)               | Visibilidade no portal: `scope` no query builder + `ownershipQuery` nos anexos    |
-| [0007](0007-jwt-envelope-valkey-session.md)           | JWT envelope sobre session-id em Valkey (não JWT stateless)                       |
-| [0009](0009-tenant-id-in-url-path.md)                 | `condominium_id` no path da URL (não em cookie/header)                            |
-| [0020](0020-session-idle-ttl-and-user-active-flag.md) | Sessão com idle-TTL deslizante (3h) e `user.is_active` verificado em cada request |
-| [0030](0030-shared-action-helpers.md)                 | Action helpers partilhados: auth gate, WHERE canónicos, euros, forms e ação HTMX  |
-| [0032](0032-invite-resend-cooldown.md)                | Reenvio de convite: cooldown anti-spam numa única constante                       |
+| ADR                                                   | Decisão                                                                            |
+| ----------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| [0002](0002-user-role-consolidation.md)               | `user.role` só distingue o Super; os outros papéis derivam das relações            |
+| [0003](0003-portal-visibility-scope.md)               | Visibilidade no portal: `scope` no query builder + `ownershipQuery` nos anexos     |
+| [0007](0007-jwt-envelope-valkey-session.md)           | JWT envelope sobre session-id em Valkey (não JWT stateless)                        |
+| [0009](0009-tenant-id-in-url-path.md)                 | `condominium_id` no path da URL (não em cookie/header)                             |
+| [0020](0020-session-idle-ttl-and-user-active-flag.md) | Sessão com idle-TTL deslizante (3h) e `user.is_active` verificado em cada request  |
+| [0030](0030-shared-action-helpers.md)                 | Action helpers partilhados: auth gate, WHERE canónicos, euros, forms e ação HTMX   |
+| [0032](0032-invite-resend-cooldown.md)                | Reenvio de convite: cooldown anti-spam numa única constante                        |
+| [0042](0042-ai-api-keys.md)                           | API keys para IA: só rotas da lista, resposta filtrada e dados pessoais mascarados |
 
 ## Domínio financeiro
 

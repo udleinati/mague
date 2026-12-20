@@ -13,6 +13,7 @@ import { findEntityOrFail } from "$api/libs/shared/find_entity.ts";
 import { AppError } from "$api/libs/error/app_error.ts";
 import { requireActor } from "$api/middleware/api_auth.ts";
 import { logError } from "$shared/error_log.ts";
+import { shrinkImage } from "./shrink_image.ts";
 import {
   getAttachmentById as defaultGetAttachmentById,
   listAttachmentsForEntity as defaultListAttachmentsForEntity,
@@ -135,16 +136,18 @@ export function makeAttachmentManager<T>(
         });
       }
 
-      const bytes = new Uint8Array(await file.arrayBuffer());
+      const shrunk = await shrinkImage({
+        filename: file.name || defaultFilename,
+        mimeType: file.type || "application/octet-stream",
+        bytes: new Uint8Array(await file.arrayBuffer()),
+      });
       const created = await deps.uploadAttachment({
         postgres,
         condominiumId: cid,
         entityType: config.entityType,
         entityId,
         actor,
-        filename: file.name || defaultFilename,
-        mimeType: file.type || "application/octet-stream",
-        bytes,
+        ...shrunk,
       });
       return ctx.json({ data: config.serialize(created) }, STATUS_CODE.Created);
     },

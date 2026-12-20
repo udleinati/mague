@@ -50,6 +50,12 @@ export const env = {
   // URL base do panel para links absolutos nos emails (convite, reset password).
   panelBaseUrl: optional("PANEL_BASE_URL", "http://localhost:3400"),
 
+  // URL pública da API, mostrada na documentação para IA.
+  apiBaseUrl: optional("APP_URL", "http://localhost:3000"),
+
+  // Interruptor geral das API keys (ADR 0042). Desligado por omissão.
+  apiKeysEnabled: optional("API_KEYS_ENABLED", "false").toLowerCase() === "true",
+
   sessionSecret: required("SESSION_SECRET"),
   sessionCookieName: optional("SESSION_COOKIE_NAME", "mague_session"),
   // Cap absoluto do JWT/cookie. Cosmético na arquitectura - Valkey é fonte
