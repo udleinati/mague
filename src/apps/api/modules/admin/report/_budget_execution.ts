@@ -16,6 +16,7 @@ export interface BudgetRow extends Record<string, unknown> {
   status: string;
   notes: string | null;
   installments: number | null;
+  fcr_percentage: number;
   approved_at: string | null;
   /** Soma das transferências FCR -> ordinária ligadas a este orçamento. */
   fcr_reinforcement_cents: number;

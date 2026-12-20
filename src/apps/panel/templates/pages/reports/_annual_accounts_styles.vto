@@ -1,0 +1,125 @@
+<style>
+  :root {
+    --ink: #1f2328; --muted: #6a655f; --line: #d8d3cc; --tint: #f5f2ee;
+    --accent: #a8432a; --accent-tint: #f8ece8; --neutral-bar: #9aa3ad;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: #e4e1dc; color: var(--ink);
+    font: 10pt/1.5 "Helvetica Neue", Helvetica, Arial, sans-serif;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  a { color: inherit; }
+
+  .toolbar {
+    position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wrap; gap: 8px 16px;
+    align-items: center; padding: 10px 20px; background: var(--ink); color: #fff; font-size: 13px;
+  }
+  .toolbar a { text-decoration: none; }
+  .toolbar .hint { flex: 1 1 260px; color: #c9c5bf; }
+  .toolbar select, .toolbar button {
+    font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid #5b5f66;
+    background: transparent; color: #fff; cursor: pointer;
+  }
+  .toolbar select option { color: var(--ink); }
+  .toolbar button { background: #fff; color: var(--ink); border-color: #fff; font-weight: 600; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .sheet {
+    width: min(210mm, 100%); min-height: 297mm; margin: 24px auto; padding: 22mm 18mm;
+    background: #fff; box-shadow: 0 1px 8px rgb(0 0 0 / .14);
+  }
+  h1, h2, h3, p { margin: 0; text-wrap: pretty; }
+  h2 { font-size: 17pt; line-height: 1.2; letter-spacing: -.01em; }
+  h3 { font-size: 11pt; margin: 9mm 0 2mm; break-after: avoid; }
+  h2 + .sub { color: var(--muted); margin-top: 1.5mm; }
+  .sheet > h2 { padding-top: 3mm; border-top: 2px solid var(--accent); }
+  .lead { margin-top: 6mm; font-size: 11pt; }
+  .note { margin-top: 4mm; font-size: 8.5pt; color: var(--muted); }
+
+  .cover { display: flex; flex-direction: column; gap: 9mm; }
+  .cover .eyebrow { color: var(--accent); font-weight: 600; }
+  .cover h1 { font-size: 34pt; line-height: 1.08; letter-spacing: -.02em; }
+  .cover .photos { display: grid; gap: 4mm; }
+  .cover .doc-title { margin-top: auto; padding-top: 5mm; border-top: 2px solid var(--accent); }
+  .cover .doc-title strong { display: block; font-size: 20pt; line-height: 1.2; }
+  .cover .doc-title span { font-size: 14pt; }
+
+  table { width: 100%; margin-top: 5mm; border-collapse: collapse; font-size: 9pt; }
+  th, td { padding: 1.35mm 2mm; text-align: left; vertical-align: baseline; border-bottom: 1px solid var(--line); }
+  thead th { font-size: 8pt; line-height: 1.3; vertical-align: bottom; border-bottom: 1.5px solid var(--ink); }
+  thead { display: table-header-group; }
+  tr { break-inside: avoid; }
+  .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .code { width: 15mm; color: var(--muted); font-size: 8pt; font-variant-numeric: tabular-nums; }
+  .over { color: var(--accent); font-weight: 700; }
+  .total td { font-weight: 700; background: var(--tint); border-top: 1.5px solid var(--ink); }
+  .group td { font-weight: 700; padding-top: 5mm; }
+  table.dense { font-size: 7.6pt; line-height: 1.25; }
+  table.dense th, table.dense td { padding: .62mm 1.6mm; }
+  .scroll { overflow-x: auto; }
+
+  .chart { margin-top: 7mm; }
+  .chart svg { display: block; width: 100%; height: auto; }
+  .chart text { font-size: 10.5px; fill: var(--ink); text-anchor: middle; font-variant-numeric: tabular-nums; }
+  .chart .tick { fill: var(--muted); }
+  .legend { display: flex; gap: 6mm; margin-top: 6mm; font-size: 8.5pt; color: var(--muted); }
+  .legend i { display: inline-block; width: 10px; height: 10px; margin-right: 5px; border-radius: 2px; background: var(--c); }
+  .legend i.mark { height: 0; width: 14px; border-top: 2px solid var(--ink); border-radius: 0; background: none; vertical-align: middle; }
+
+  .comment { margin-top: 7mm; break-inside: avoid; }
+  .comment h3 { margin: 0; }
+  .comment .figures { color: var(--muted); font-size: 9pt; }
+
+  [data-slot] { white-space: pre-wrap; border-radius: 3px; }
+  p[data-slot] { margin-top: 2mm; }
+  p.lead[data-slot] { margin-top: 6mm; }
+  .legend:has(+ .chart:empty) { display: none; }
+
+  @media screen {
+    [data-slot]:hover, [data-slot]:focus { background: var(--accent-tint); outline: 1px dashed var(--accent); outline-offset: 3px; }
+    [data-slot]:empty::before { content: attr(data-placeholder); color: var(--muted); font-style: italic; font-weight: 400; }
+    .helper { margin-top: 3mm; padding: 3mm 4mm; background: var(--tint); border-radius: 4px; font-size: 8.5pt; color: var(--muted); }
+    .helper ul { margin: 1mm 0 0; padding-left: 5mm; }
+    .helper textarea { width: 100%; margin-top: 2mm; font: 9pt/1.5 ui-monospace, Menlo, monospace; }
+  }
+
+  figure { position: relative; margin: 0; }
+  figure img { display: block; width: 100%; border-radius: 2px; }
+  .cover figure img { max-height: 78mm; object-fit: cover; }
+  figure label {
+    position: relative; display: grid; place-items: center; min-height: 34mm; cursor: pointer;
+    border: 1px dashed #b5aea5; border-radius: 4px; color: var(--muted); background: var(--tint);
+  }
+  figure label:focus-within { outline: 2px solid var(--accent); }
+  figure input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+  figure button { position: absolute; top: 8px; right: 8px; font: 600 12px/1 inherit; padding: 8px 10px; border: 0; border-radius: 6px; background: var(--ink); color: #fff; cursor: pointer; }
+  figure:has(img) label, figure:not(:has(img)) button { display: none; }
+
+  @media (max-width: 700px) {
+    .sheet { margin: 12px 0; padding: 24px 16px; min-height: 0; overflow-x: auto; }
+    .cover { min-height: 80vh; }
+    .cover h1 { font-size: 26pt; }
+    th, td { padding-left: 1mm; padding-right: 1mm; }
+  }
+
+  @page {
+    size: A4; margin: 27mm 18mm 22mm;
+    @top-center {
+      content: {{ printHeader |> safe }}; white-space: pre; text-align: center;
+      font: 8.5pt/1.5 "Helvetica Neue", Arial, sans-serif; color: #6a655f;
+    }
+    @bottom-left { content: {{ printFooter |> safe }}; font: 8pt "Helvetica Neue", Arial, sans-serif; color: #6a655f; }
+    @bottom-right { content: "Pág. " counter(page); font: 8pt "Helvetica Neue", Arial, sans-serif; color: #6a655f; }
+  }
+  @page :first { margin: 20mm 18mm; @top-center { content: none; } @bottom-left { content: none; } @bottom-right { content: none; } }
+  @media print {
+    body { background: none; }
+    .screen-only, .helper, figure label, figure button { display: none !important; }
+    .sheet { width: auto; min-height: 0; margin: 0; padding: 0; box-shadow: none; break-before: page; }
+    .sheet.cover { min-height: 255mm; break-before: auto; }
+    .scroll { overflow: visible; }
+    /* Um título sem o texto que o justifica não vai para a assembleia. */
+    [data-slot]:empty, h3:has(+ [data-slot]:empty), .optional:not(:has(img)), .needs-text:has([data-slot]:empty) { display: none; }
+  }
+</style>
