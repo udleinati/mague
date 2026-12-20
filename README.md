@@ -20,7 +20,7 @@ condóminos.
   reserva (FCR).
 - Cobranças (quotas ordinárias, quotas extraordinárias, refaturações) e despesas, com fornecedores e
   despesas recorrentes.
-- Contas bancárias e caixa, importação de extratos (XLSX do Novo Banco) e conciliação bancária com
+- Contas bancárias e caixa, importação de extratos (.xls ou .xlsx do Novo Banco) e conciliação bancária com
   sugestões por palavras-chave.
 - Recibos em PDF enviados por email, lembretes de cobrança e planos de pagamento.
 - Contabilidade em partidas dobradas com ledger imutável e plano de contas.

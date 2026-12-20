@@ -40,14 +40,14 @@
   <dialog id="import_modal" class="modal">
     <div class="modal-box max-w-md">
       <form method="dialog"><button class="btn btn-sm btn-circle btn-ghost absolute right-2 top-2">✕</button></form>
-      <h3 class="font-bold text-lg mb-1">Importar extrato XLSX</h3>
+      <h3 class="font-bold text-lg mb-1">Importar extrato</h3>
       <p class="text-sm text-base-content/60 mb-4">Formato NovoBanco. Os movimentos vão para pré-visualização antes de serem gravados.</p>
       <form method="post" action="/admin/c/{{ currentCondominiumId }}/bank-accounts/{{ account.id }}/import/preview" enctype="multipart/form-data" class="space-y-3">
         {{ include "partials/file_dropzone.vto" {
           name: "file",
           multiple: false,
-          accept: ".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-          helpText: "Extrato NovoBanco (.xlsx)",
+          accept: ".xls,.xlsx,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          helpText: "Extrato NovoBanco (.xls ou .xlsx)",
         } }}
         <button type="submit" class="btn btn-sm btn-primary w-full" data-upload-submit disabled>Pré-visualizar</button>
       </form>

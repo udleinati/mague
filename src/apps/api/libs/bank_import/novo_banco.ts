@@ -1,4 +1,4 @@
-// Parser do extrato em XLSX do NovoBanco.
+// Parser do extrato do NovoBanco: o .xls exportado (SpreadsheetML 2003) ou o .xlsx convertido.
 //
 // Formato observado (2026):
 //   Linha 1: vazia
