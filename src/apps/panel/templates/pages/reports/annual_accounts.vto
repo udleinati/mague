@@ -1,0 +1,313 @@
+{{# Documento autónomo (sem layout do painel): o que está em cada folha é o que sai no PDF. #}}
+{{ set _y = report.year }}
+{{ set _condo = "/admin/c/" + currentCondominiumId }}
+{{ set _asOf = report.asOf |> formatDate }}
+<!doctype html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ documentTitle }} - {{ condominium.name }}</title>
+<link rel="icon" href="/favicon.svg">
+{{ include "pages/reports/_annual_accounts_styles.vto" }}
+</head>
+<body>
+
+<div class="toolbar screen-only">
+  <a href="{{ _condo }}/dashboard">Voltar ao painel</a>
+  <form action="{{ _condo }}/reports/annual-accounts" method="get">
+    <label>Ano <select name="year" onchange="this.form.submit()">
+      {{ for y of report.availableYears }}<option value="{{ y }}" {{ if y === _y }}selected{{ /if }}>{{ y }}</option>{{ /for }}
+    </select></label>
+  </form>
+  <span class="hint">
+    Clique num texto para o editar. Textos e fotos ficam guardados só neste browser.
+    <strong id="storage-warning" role="alert" hidden>Não coube no espaço do browser: a última alteração perde-se ao sair.</strong>
+  </span>
+  <button type="button" id="print">Guardar PDF</button>
+</div>
+
+<main>
+<section class="sheet cover">
+  <div>
+    <p class="eyebrow">Condomínio</p>
+    <h1 data-slot="nome" contenteditable="plaintext-only">{{ condominium.name }}</h1>
+  </div>
+  <div class="photos">
+    {{ for n of [1, 2] }}
+      <figure data-image="foto-{{ n }}" data-alt="Fotografia do edifício">
+        <label>Adicionar fotografia do edifício<input type="file" accept="image/*"></label>
+        <button type="button">Remover</button>
+      </figure>
+    {{ /for }}
+  </div>
+  <div class="doc-title">
+    <strong>Relatório de contas de {{ _y }}</strong>
+    {{ if proposals.length }}<span>e proposta de orçamento para {{ _y + 1 }}</span>{{ /if }}
+    <p data-slot="data" contenteditable="plaintext-only" data-placeholder="Data da assembleia">{{ if report.assemblyDate }}{{ report.assemblyDate |> formatDate }}{{ /if }}</p>
+  </div>
+</section>
+
+<section class="sheet">
+  <h2>Evolução das despesas</h2>
+  <p class="sub">Despesas correntes por ano, sem obras extraordinárias{{ if !report.isClosed }}. {{ _y }} até {{ _asOf }}{{ /if }}</p>
+  <div class="legend">
+    <span><i style="--c: var(--accent)"></i>Despesas reais</span>
+    <span><i class="mark"></i>Orçado</span>
+  </div>
+  <div class="chart" id="spent-chart" data-label="Despesas correntes por ano"></div>
+  <div class="scroll" id="spent-table"></div>
+  <p data-slot="evolucao" contenteditable="plaintext-only" data-placeholder="Comentário à evolução (opcional)"></p>
+  <div class="helper">
+    <label for="past-years">Anos anteriores ao sistema, um por linha: ano; despesas; orçamento total</label>
+    <textarea id="past-years" rows="5" placeholder="2025; 31350; 31993"></textarea>
+  </div>
+</section>
+
+<section class="sheet">
+  <h2>Orçamento e despesas de {{ _y }}</h2>
+  <p class="sub">Valores em euros, com IVA{{ if !report.isClosed }}, até {{ _asOf }}{{ /if }}</p>
+  {{ if report.principal }}
+    <table>
+      <thead><tr><th colspan="2">Rubrica</th><th class="num">Orçamento</th><th class="num">Despesas reais</th><th class="num">Desvio</th></tr></thead>
+      <tbody>
+        {{ for l of lines }}
+          <tr>
+            <td class="code">{{ l.accountCode }}</td><td>{{ l.accountName }}</td>
+            <td class="num">{{ amount(l.budgetedCents) }}</td><td class="num">{{ amount(l.actualCents) }}</td>
+            <td class="num {{ if l.isOver }}over{{ /if }}">{{ l.deviation }}</td>
+          </tr>
+        {{ /for }}
+        {{ if report.offBudgetCents !== 0 }}
+          <tr><td></td><td>Despesas sem rubrica no orçamento</td><td class="num">-</td><td class="num">{{ amount(report.offBudgetCents) }}</td><td class="num">-</td></tr>
+        {{ /if }}
+        <tr class="total"><td colspan="2">Total das despesas correntes</td><td class="num">{{ amount(budgetedCents) }}</td><td class="num">{{ amount(spentCents) }}</td><td class="num">{{ spentDeviation }}</td></tr>
+        <tr><td></td><td>Fundo Comum de Reserva (real: recebido no ano)</td><td class="num">{{ amount(report.principal.fcrBudgetedCents) }}</td><td class="num">{{ amount(report.fcr.receivedCents) }}</td><td></td></tr>
+        <tr class="total"><td colspan="2">Total</td><td class="num">{{ amount(budgetedCents + report.principal.fcrBudgetedCents) }}</td><td class="num">{{ amount(spentCents + report.fcr.receivedCents) }}</td><td></td></tr>
+      </tbody>
+    </table>
+    <p class="note">As despesas já descontam o que foi refaturado às frações ou devolvido pelos fornecedores. Desvio positivo significa gasto acima do orçamento.</p>
+  {{ else }}
+    <p class="lead">Não há orçamento principal aprovado para {{ _y }}.</p>
+  {{ /if }}
+  {{ if report.ambiguousCount > 0 }}
+    <p class="helper">{{ report.ambiguousCount }} despesas não entram neste quadro: a rubrica pertence a mais do que um orçamento. <a href="{{ _condo }}/reports/budget-execution?year={{ _y }}">Ver na execução do orçamento</a></p>
+  {{ /if }}
+
+  {{ if report.works.length }}
+    <h3>Obras e orçamentos suplementares</h3>
+    <table>
+      <thead><tr><th>Obra</th><th class="num">Quotas</th><th class="num">Fundo de Reserva</th><th class="num">Previsto</th><th class="num">Despesas reais</th><th class="num">Por gastar</th></tr></thead>
+      <tbody>
+        {{ for w of report.works }}
+          <tr>
+            <td data-slot="obra-{{ w.id }}" contenteditable="plaintext-only">{{ w.notes || "Orçamento suplementar" }}</td>
+            <td class="num">{{ amount(w.approvedCents) }}</td><td class="num">{{ amount(w.fcrReinforcementCents) }}</td>
+            <td class="num">{{ amount(w.budgetedCents) }}</td><td class="num">{{ amount(w.actualCents) }}</td>
+            <td class="num {{ if w.actualCents > w.budgetedCents }}over{{ /if }}">{{ amount(w.budgetedCents - w.actualCents) }}</td>
+          </tr>
+        {{ /for }}
+      </tbody>
+    </table>
+    {{ for w of report.works }}
+      {{ if w.issuedCents > 0 }}<p class="note">{{ w.notes || "Orçamento suplementar" }}: recebidos {{ money(w.settledCents) }} dos {{ money(w.issuedCents) }} de quotas emitidas.</p>{{ /if }}
+    {{ /for }}
+  {{ /if }}
+</section>
+
+<section class="sheet">
+  <h2>Resumo de contas de {{ _y }}</h2>
+  <p class="sub">Dinheiro que entrou e saiu das contas do condomínio, em euros</p>
+  {{ set _closing = report.isClosed ? "31/12/" + _y : _asOf }}
+  {{ set _opening = report.cash.opening.openedOn ? report.cash.opening.openedOn : _y + "-01-01" }}
+  <table>
+    <tbody>
+      <tr class="group"><td>Saldo em {{ _opening |> formatDate }}</td><td></td></tr>
+      <tr><td>Conta ordinária</td><td class="num">{{ amount(report.cash.opening.ordinaryCents) }}</td></tr>
+      <tr><td>Fundo Comum de Reserva</td><td class="num">{{ amount(report.cash.opening.fcrCents) }}</td></tr>
+      <tr class="total"><td>Total</td><td class="num">{{ amount(report.cash.opening.totalCents) }}</td></tr>
+      <tr class="group"><td>Movimento do ano</td><td></td></tr>
+      <tr><td>Receitas</td><td class="num">{{ amount(report.cash.inCents) }}</td></tr>
+      <tr><td>Pagamentos</td><td class="num">{{ amount(-report.cash.outCents) }}</td></tr>
+      <tr class="total"><td>Resultado</td><td class="num">{{ signedAmount(report.cash.inCents - report.cash.outCents) }}</td></tr>
+      <tr class="group"><td>Saldo em {{ _closing }}</td><td></td></tr>
+      <tr><td>Conta ordinária</td><td class="num">{{ amount(report.cash.closing.ordinaryCents) }}</td></tr>
+      <tr><td>Fundo Comum de Reserva</td><td class="num">{{ amount(report.cash.closing.fcrCents) }}</td></tr>
+      <tr class="total"><td>Total</td><td class="num">{{ amount(report.cash.closing.totalCents) }}</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Fundo Comum de Reserva</h3>
+  <table>
+    <tbody>
+      <tr><td>Constituído até {{ _opening |> formatDate }}</td><td class="num">{{ amount(report.fcr.openingCents) }}</td></tr>
+      <tr><td>Recebido nas quotas de {{ _y }}</td><td class="num">{{ signedAmount(report.fcr.receivedCents) }}</td></tr>
+      {{ for t of report.fcr.transfers }}
+        <tr>
+          {{ if t.direction === "to_ordinary" }}
+            <td>Utilizado em {{ t.date |> formatDate }}{{ if t.budgetNotes }}: {{ t.budgetNotes }}{{ /if }}</td><td class="num">{{ amount(-t.amountCents) }}</td>
+          {{ else }}
+            <td>Reforçado pela conta ordinária em {{ t.date |> formatDate }}</td><td class="num">{{ signedAmount(t.amountCents) }}</td>
+          {{ /if }}
+        </tr>
+      {{ /for }}
+      {{ if report.fcr.paidCents > 0 }}<tr><td>Pagamentos feitos pelo fundo</td><td class="num">{{ amount(-report.fcr.paidCents) }}</td></tr>{{ /if }}
+      <tr class="total"><td>Fundo em {{ _closing }}</td><td class="num">{{ amount(report.fcr.closingCents) }}</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Livre para movimentação</h3>
+  <table>
+    <tbody>
+      <tr><td>Conta ordinária em {{ _closing }}</td><td class="num">{{ amount(report.cash.closing.ordinaryCents) }}</td></tr>
+      <tr><td>Faturas de {{ _y }} por pagar</td><td class="num">{{ amount(-report.openPayableCents) }}</td></tr>
+      <tr class="total"><td>Livre depois de pagar tudo</td><td class="num">{{ amount(report.cash.closing.ordinaryCents - report.openPayableCents) }}</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="sheet">
+  <h2>Comentários da administração às despesas</h2>
+  {{ if budgetedCents > 0 }}
+    <p class="lead">As despesas correntes de {{ _y }}{{ if !report.isClosed }}, até {{ _asOf }},{{ /if }} somam {{ money(spentCents) }}, para um orçamento de {{ money(budgetedCents) }} ({{ spentDeviation }}).</p>
+  {{ /if }}
+  <p data-slot="introducao" contenteditable="plaintext-only" data-placeholder="Introdução (opcional)"></p>
+  {{ for l of comments }}
+    <div class="comment needs-text">
+      <h3>{{ l.accountName }}</h3>
+      <p class="figures">Orçamento {{ money(l.budgetedCents) }}, despesas {{ money(l.actualCents) }} ({{ l.deviation }})</p>
+      <p data-slot="rubrica-{{ l.accountCode || l.key }}" contenteditable="plaintext-only" data-placeholder="Explique aqui o desvio. Sem texto, esta rubrica não sai no PDF."></p>
+      {{ if l.topExpenses.length }}
+        <div class="helper">Maiores despesas, para o ajudar a escrever (não saem no PDF)
+          <ul>{{ for e of l.topExpenses }}<li>{{ if e.supplierName }}{{ e.supplierName }}: {{ /if }}{{ e.description }}, {{ money(e.actualCents) }}</li>{{ /for }}</ul>
+        </div>
+      {{ /if }}
+    </div>
+  {{ /for }}
+</section>
+
+<section class="sheet optional">
+  <h2>Extrato bancário</h2>
+  <p class="sub" data-slot="extrato" contenteditable="plaintext-only">Posição das contas em 31/12/{{ _y }}</p>
+  <figure data-image="extrato" data-alt="Extrato bancário" style="margin-top: 6mm">
+    <label>Adicionar imagem do extrato (sem imagem, esta página não sai no PDF)<input type="file" accept="image/*"></label>
+    <button type="button">Remover</button>
+  </figure>
+</section>
+
+<section class="sheet">
+  <h2>Dívidas de condóminos</h2>
+  {{ if report.debts.cutoff }}
+    <p class="sub">Quotas vencidas e não pagas em {{ report.debts.cutoff |> formatDate }}, em euros</p>
+    {{ if report.debts.blocks.length }}
+      <table>
+        <thead><tr><th>Bloco</th><th class="num">De {{ _y }}</th><th class="num">De anos anteriores</th><th class="num">Total</th></tr></thead>
+        <tbody>
+          {{ for b of report.debts.blocks }}
+            <tr><td>{{ b.block ? "Bloco " + b.block : "Frações" }}</td><td class="num">{{ amount(b.yearCents) }}</td><td class="num">{{ amount(b.previousCents) }}</td><td class="num">{{ amount(b.yearCents + b.previousCents) }}</td></tr>
+          {{ /for }}
+          <tr class="total"><td colspan="3">Total em dívida</td><td class="num">{{ amount(debtTotalCents) }}</td></tr>
+        </tbody>
+      </table>
+    {{ else }}
+      <p class="lead">Não existem quotas vencidas por pagar.</p>
+    {{ /if }}
+  {{ else }}
+    <p class="helper">Sem data de conciliação bancária não é possível dizer que quotas estão em dívida. Indique-a nos dados do condomínio.</p>
+  {{ /if }}
+  <p class="lead" data-slot="rgpd" contenteditable="plaintext-only">Por motivos de privacidade e em cumprimento do RGPD (Regulamento Geral sobre a Proteção de Dados), os dados identificativos dos condóminos em dívida não são divulgados neste documento. No dia da assembleia estará disponível, em papel, um documento para consulta pelos condóminos.</p>
+  <h3>Nota da administração</h3>
+  <p data-slot="nota-dividas" contenteditable="plaintext-only" data-placeholder="Escreva aqui o que está a ser feito para recuperar as dívidas"></p>
+</section>
+
+{{ if proposals.length }}
+  <section class="sheet">
+    <h2>Proposta de orçamento para {{ _y + 1 }}</h2>
+    {{ for p of proposals }}
+      <div class="comment">
+        <h3>{{ p.label }}</h3>
+        <p class="figures">{{ money(p.totalCents) }} por ano, com {{ String(p.fcrPercentage).replace(".", ",") }}% de Fundo de Reserva</p>
+        <p data-slot="opcao-{{ p.id }}" contenteditable="plaintext-only" data-placeholder="Descreva o que muda com esta opção"></p>
+      </div>
+    {{ /for }}
+    <h3>Evolução dos orçamentos</h3>
+    <p class="note" style="margin-top: 0">Total anual com Fundo de Reserva, sem obras. Variação das opções face ao último orçamento.</p>
+    <div class="legend">
+      <span><i style="--c: var(--neutral-bar)"></i>Orçamento aprovado</span>
+      <span><i style="--c: var(--accent)"></i>Proposta para {{ _y + 1 }}</span>
+    </div>
+    <div class="chart" id="budget-chart" data-label="Orçamentos aprovados e propostas"></div>
+    <div class="scroll" id="budget-table"></div>
+  </section>
+
+  {{ for p of proposals }}
+    <section class="sheet">
+      <h2>{{ p.label }}: rubricas</h2>
+      <p class="sub">Valores em euros, com IVA{{ if !report.isClosed }}. Despesas de {{ _y }} até {{ _asOf }}{{ /if }}</p>
+      <table>
+        <thead><tr><th colspan="2">Rubrica</th><th class="num">Despesas reais {{ _y }}</th><th class="num">Orçamento {{ _y + 1 }}</th><th class="num">Diferença</th></tr></thead>
+        <tbody>
+          {{ for r of p.rows }}
+            <tr><td class="code">{{ r.code }}</td><td>{{ r.name }}</td><td class="num">{{ amount(r.spent) }}</td><td class="num">{{ amount(r.proposed) }}</td><td class="num">{{ r.deviation }}</td></tr>
+          {{ /for }}
+          {{ if report.offBudgetCents !== 0 }}
+            <tr><td></td><td>Despesas sem rubrica no orçamento</td><td class="num">{{ amount(report.offBudgetCents) }}</td><td class="num">-</td><td class="num">-</td></tr>
+          {{ /if }}
+          <tr class="total"><td colspan="2">Total das despesas correntes</td><td class="num">{{ amount(spentCents) }}</td><td class="num">{{ amount(p.ordinaryCents) }}</td><td class="num">{{ p.deviation }}</td></tr>
+          <tr><td></td><td>Fundo Comum de Reserva</td><td class="num">{{ amount(report.fcr.receivedCents) }}</td><td class="num">{{ amount(p.fcrCents) }}</td><td></td></tr>
+          <tr class="total"><td colspan="2">Total</td><td class="num">{{ amount(spentCents + report.fcr.receivedCents) }}</td><td class="num">{{ amount(p.totalCents) }}</td><td></td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    {{ if p.units.length }}
+      <section class="sheet">
+        <h2>{{ p.label }}: quotas por fração</h2>
+        <table class="dense">
+          <thead><tr><th>Bloco</th><th>Piso</th><th>Fração</th><th class="num">Permilagem</th><th class="num">Mensal atual</th><th class="num">Mensal proposto</th><th class="num">Diferença</th><th class="num">Total anual</th></tr></thead>
+          <tbody>
+            {{ for u of p.units }}
+              <tr>
+                <td>{{ u.block || "-" }}</td><td>{{ u.floor || "-" }}</td><td>{{ u.isCommercial ? "Loja " : "" }}{{ u.door || "" }}</td>
+                <td class="num">{{ u.permillage |> formatPermillage }}</td>
+                <td class="num">{{ u.currentMonthlyCents === null ? "-" : amount(u.currentMonthlyCents) }}</td>
+                <td class="num"><strong>{{ amount(u.monthlyCents) }}</strong></td>
+                <td class="num">{{ u.currentMonthlyCents === null ? "-" : signedAmount(u.monthlyCents - u.currentMonthlyCents) }}</td>
+                <td class="num">{{ amount(u.annualCents) }}</td>
+              </tr>
+            {{ /for }}
+            <tr class="total"><td colspan="5">Total</td><td class="num">{{ amount(p.monthlyCents) }}</td><td></td><td class="num">{{ amount(p.annualCents) }}</td></tr>
+          </tbody>
+        </table>
+      </section>
+    {{ /if }}
+  {{ /for }}
+{{ else }}
+  <section class="sheet screen-only">
+    <h2>Proposta de orçamento para {{ _y + 1 }}</h2>
+    <p class="lead">Ainda não há orçamentos de {{ _y + 1 }}. Crie um rascunho por opção (por exemplo "Opção A" e "Opção B") e cada um aparece aqui com as rubricas, a comparação com {{ _y }} e a quota de cada fração.</p>
+    <p class="lead"><a href="{{ _condo }}/budget">Abrir orçamentos</a></p>
+    <p class="note">Enquanto não existirem, esta página não sai no PDF.</p>
+  </section>
+{{ /if }}
+
+{{ if report.suppliers.length }}
+  <section class="sheet">
+    <h2>Fornecedores</h2>
+    <p class="sub">Com quem o condomínio trabalhou em {{ _y }}</p>
+    <table>
+      <thead><tr><th>Fornecedor</th><th>Rubrica</th></tr></thead>
+      <tbody>
+        {{ for s of report.suppliers }}
+          <tr><td>{{ s.name }}</td><td>{{ s.accountNames.join(", ") || "-" }}</td></tr>
+        {{ /for }}
+      </tbody>
+    </table>
+    <p data-slot="fornecedores" contenteditable="plaintext-only" data-placeholder="Notas sobre fornecedores (opcional)"></p>
+  </section>
+{{ /if }}
+</main>
+
+{{ include "pages/reports/_annual_accounts_script.vto" }}
+</body>
+</html>

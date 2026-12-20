@@ -41,6 +41,7 @@ export function loadBudgets(postgres: Postgres, condominiumId: string) {
   return postgres.query((db) =>
     db.execute<BudgetRow>(sql`
       SELECT b.id, b.year, b.type, b.status, b.notes, b.installments,
+             b.fcr_percentage::float8 AS fcr_percentage,
              b.approved_at::text AS approved_at,
              COALESCE((
                SELECT SUM(t.amount_cents) FROM finance.fcr_transfer t WHERE t.budget_id = b.id
