@@ -20,13 +20,14 @@ inativa, porque ativa aparece logo aos condóminos.
   fechada às keys até alguém a acrescentar.
 - Um endereço pode bater em dois padrões do router (`/tickets/count` e `/tickets/:ticketId`).
   **Todos** têm de estar na lista, não só um.
-- Não há rotas de eliminação. Não entram ocupantes, utilizadores, recibos, seguros, assembleias nem
-  lembretes. Do banco só se lê: contas, saldos, movimentos e conciliações.
+- Não há rotas de eliminação. Não entram os utilizadores da plataforma (contas, papéis, logins) nem
+  os emails enviados. O banco, os recibos, os seguros, as assembleias, os documentos, os lembretes,
+  os planos de pagamento e os ocupantes só se leem.
 - Uma key cria **despesas** (`kind` fixo em `payable`), para registar uma fatura a partir de uma
   foto. Nunca cobranças: essas aparecem ao condómino e abatem créditos. Não paga, não altera nem
   cancela: um engano corrige-se no painel.
 - O único ficheiro que uma key envia é o anexo de uma despesa, e nunca lê o conteúdo nem o nome de
-  um: lá dentro não há máscara possível.
+  um (PDF, anexo, texto lido por OCR, link de download): lá dentro não há máscara possível.
 - Parâmetros e campos fora da descrição da rota são recusados (400), em vez de ignorados. Os campos
   que publicam no portal ou enviam email (`status`, `visibility`, a fração de uma ocorrência já
   criada, ...) não se descrevem.
