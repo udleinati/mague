@@ -240,7 +240,7 @@ débito + uma a crédito - com somas iguais. Invariante imutável do subsistema 
 double-entry (manter PT-PT em prosa).
 
 **Bank account:** Bolsa de dinheiro do condomínio - **conta bancária** real (`kind='bank'`,
-alimentada por importação de extrato XLSX) ou **caixa** de numerário (`kind='cash'`, inserção
+alimentada por importação de extrato .xls/.xlsx) ou **caixa** de numerário (`kind='cash'`, inserção
 manual). Tem `opening_balance` com split ordinário/FCR (`opening_balance_ordinary_cents` +
 `opening_balance_fcr_cents`), e o saldo atual = opening + Σ `bank_transaction`. Em prosa/UI usar
 "conta bancária" ou "caixa" consoante o `kind`; em código fica `bankAccount` como umbrella. Schema:
@@ -252,7 +252,7 @@ Ledger quando um Settlement o liga a uma Charge. Status: `unreconciled` → `par
 (+ `ignored` para movimentos postos de parte, `reversed` para estornos). Schema:
 `finance.bank_transaction`. _Avoid_: payment, movement, transação bancária.
 
-**Bank import batch:** Lote de importação de um extrato XLSX para um `bank_account` (preview +
+**Bank import batch:** Lote de importação de um extrato (.xls/.xlsx) para um `bank_account` (preview +
 commit). Cada batch agrupa as transações importadas de uma vez e guarda `rows_total`,
 `rows_imported` e `rows_skipped`. A deduplicação faz-se pelo `import_hash` de cada
 `bank_transaction`, único por conta bancária - se o hash já existe, a linha é ignorada

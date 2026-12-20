@@ -1,5 +1,5 @@
 // POST /v1/admin/c/:cid/bank-accounts/:bankAccountId/import/preview
-// Parseia o xlsx enviado e devolve cada linha candidata com flag
+// Parseia o extrato (.xls ou .xlsx) enviado e devolve cada linha candidata com flag
 // `is_duplicate` (já existe um bank_transaction com o mesmo import_hash).
 // Não grava nada. O utilizador confirma depois via endpoint /commit.
 

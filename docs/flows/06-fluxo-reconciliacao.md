@@ -47,7 +47,7 @@ movimentos).
 
 Importação de extrato, em dois passos, na página da conta (`/admin/c/:cid/bank-accounts/:id`):
 
-1. `POST /bank-accounts/:bankAccountId/import/preview` (multipart, campo `file`): lê o XLSX com
+1. `POST /bank-accounts/:bankAccountId/import/preview` (multipart, campo `file`): lê o extrato (.xls do banco ou .xlsx) com
    [libs/bank_import/novo_banco.ts](../../src/apps/api/libs/bank_import/novo_banco.ts) e devolve as
    linhas com `import_hash` e `is_duplicate`. Não grava nada.
 2. `POST /bank-accounts/:bankAccountId/import/commit` com `{ rows, filename? }`: recalcula os
@@ -195,7 +195,7 @@ dívida com `due_date` até essa data; sem data de corte, nada é vencido
 ## Limites conhecidos
 
 - Não há conciliação automática: as palavras-chave só sugerem.
-- A importação aceita um único formato (o XLSX lido por `novo_banco.ts`); `bank_account.csv_config`
+- A importação aceita um único formato (o extrato NovoBanco, .xls ou .xlsx, lido por `novo_banco.ts`); `bank_account.csv_config`
   é guardado mas não é usado.
 - Não existe endpoint para editar ou eliminar um movimento, nem para reverter um settlement isolado:
   a reversão é sempre do movimento inteiro.

@@ -115,7 +115,7 @@ export function registerBankRoutes(panelRouter: Hono): void {
       return c.redirect(
         condoUrl(
           `bank-accounts/${id}?flash=${
-            encodeURIComponent("Escolhe um ficheiro XLSX.")
+            encodeURIComponent("Escolhe o ficheiro do extrato (.xls ou .xlsx).")
           }&flashType=danger`,
         ),
       );
