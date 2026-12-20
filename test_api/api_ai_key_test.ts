@@ -571,6 +571,7 @@ describe("API key para IA", () => {
       ["PATCH", `/inspections/${a.ids.inspectionId}`, { supplierId: b.ids.supplierId }],
       ["POST", "/charges", { ...EXPENSE, supplierId: b.ids.supplierId }],
       ["POST", "/charges", { ...EXPENSE, accountId: b.ids.accountId }],
+      ["POST", "/suppliers", { name: "x", accountId: b.ids.accountId }],
       ["POST", "/budgets", { year: 2026, parentBudgetId: b.ids.budgetId, installments: 2 }],
       ["POST", `/budgets/${a.ids.budgetId}/lines`, {
         accountId: b.ids.accountId,
@@ -738,6 +739,56 @@ describe("API key para IA", () => {
     ]);
     assertStringIncludes(saved.headers.get("content-disposition")!, "Fatura_Zulmira_Quaresma.jpg");
     assertEquals((await call("GET", `${path}/${sent.body.data.id}`, key)).status, 403);
+  });
+
+  it("um fornecedor novo: o NIF fica gravado e não volta a sair; um NIF repetido devolve o que existe", async () => {
+    await resetCalls(write.id);
+    const key = bearer(write.key);
+    const path = condo(a.cid, "/suppliers");
+    const created = await call("POST", path, key, {
+      name: "Jardins do Vale",
+      legalName: "Jardins do Vale, Lda",
+      nif: "511 000 031",
+      accountId: a.ids.accountId,
+      notes: "Da fatura 2026/0057",
+    });
+    assertEquals(created.status, 201, created.text);
+    const { id, name, legalName, nif } = created.body.data;
+    assertEquals([name, nif], ["Jardins do Vale", "5***31"]);
+    assert(legalName.includes("***") && !legalName.includes("Jardins"), legalName);
+    const saved = await sqlExec(
+      `SELECT nif || ' ' || (created_by->>'api_key_id') FROM core.supplier WHERE id = '${id}'`,
+    );
+    assertEquals(saved, `511 000 031 ${write.id}`);
+
+    // A key vê o NIF mascarado: sem isto criava o mesmo fornecedor com outro nome.
+    const count = () =>
+      sqlExec(`SELECT count(*) FROM core.supplier WHERE condominium_id = '${a.cid}'`);
+    const before = await count();
+    for (const [repeated, existing] of [["511000031", id], ["298 765 432", a.ids.supplierId]]) {
+      const r = await call("POST", path, key, { name: "Outro nome", nif: repeated });
+      assertEquals([r.status, r.body.error.code], [409, "SUPPLIER_EXISTS"], r.text);
+      assertStringIncludes(r.body.error.message, existing);
+      assert(!r.text.includes("298") && !r.text.includes("511"), r.text);
+    }
+    for (
+      const field of ["contactName", "contactEmail", "contactPhone", "matchKeywords", "isActive"]
+    ) {
+      const r = await call("POST", path, key, { name: "x", [field]: "a@exemplo.pt" });
+      assertEquals([r.status, r.body.error.code], [400, "FIELD_NOT_ALLOWED"], field);
+    }
+    assertEquals(await count(), before);
+
+    // Só conta o condomínio da key; e quem administra pode repetir um NIF de propósito.
+    const inB = await call("POST", condo(b.cid, "/suppliers"), b.session, {
+      name: "Só no B",
+      nif: "512000036",
+    });
+    const own = await call("POST", path, key, { name: "Energia Exemplo", nif: "512 000 036" });
+    assertEquals(own.status, 201, own.text);
+    assert(!own.text.includes(inB.body.data.id));
+    const byPerson = await call("POST", path, a.session, { name: "Jardins II", nif: "511000031" });
+    assertEquals(byPerson.status, 201, byPerson.text);
   });
 
   it("uma key não cobra a uma fração nem envia outro tipo de ficheiro", async () => {

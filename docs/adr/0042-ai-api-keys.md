@@ -11,8 +11,10 @@ fornece, por isso nomes, NIF, emails e telefones não podem sair.
 
 Uma **API key** é uma credencial de um User, presa a **um** condomínio, que reutiliza a API
 existente através de uma porta única: `apiKeyGate()`, o primeiro middleware de `/v1`. Os handlers
-não sabem que o pedido veio de uma key, com uma exceção: uma vistoria criada por uma key nasce
-inativa, porque ativa aparece logo aos condóminos.
+não sabem que o pedido veio de uma key, com duas exceções: uma vistoria criada por uma key nasce
+inativa, porque ativa aparece logo aos condóminos; e um fornecedor novo com o NIF de outro do
+condomínio é recusado (`409 SUPPLIER_EXISTS`, com o id do que existe), porque a key vê o NIF
+mascarado e não dava pelo repetido.
 
 ### 1. Porta: negar por omissão
 
@@ -26,6 +28,9 @@ inativa, porque ativa aparece logo aos condóminos.
 - Uma key cria **despesas** (`kind` fixo em `payable`), para registar uma fatura a partir de uma
   foto. Nunca cobranças: essas aparecem ao condómino e abatem créditos. Não paga, não altera nem
   cancela: um engano corrige-se no painel.
+- Uma key cria **fornecedores**, para a fatura de um fornecedor que ainda não existe: nome, nome
+  legal, NIF, rubrica habitual e notas. Nunca contactos, que são dados de uma pessoa, e não altera
+  um fornecedor já criado.
 - O único ficheiro que uma key envia é o anexo de uma despesa, e nunca lê o conteúdo nem o nome de
   um (PDF, anexo, texto lido por OCR, link de download): lá dentro não há máscara possível.
 - Parâmetros e campos fora da descrição da rota são recusados (400), em vez de ignorados. Os campos
