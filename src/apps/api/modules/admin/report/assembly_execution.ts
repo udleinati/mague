@@ -3,8 +3,8 @@
 //
 // "A Ata 11 previu quanto? Já se gastou quanto? As quotas dessa Ata já
 // entraram?" - lista com os agregados por Ata, detalhe com as despesas linha
-// a linha e a cobrança fração a fração. Regras de imputação em
-// `_assembly_execution_query.ts`.
+// a linha e a cobrança fração a fração. O cálculo da execução é o mesmo do
+// relatório anual (`_budget_execution.ts`).
 
 import type { Context } from "hono";
 import { STATUS_CODE } from "@std/http";
@@ -15,16 +15,11 @@ import {
   type AgendaRefRow,
   loadAgendaRefs,
   loadBudgetLines,
+  loadBudgets,
   loadPayables,
   loadQuotaUnits,
-  type PayableRow,
-} from "./_assembly_execution_query.ts";
-import {
-  buildAccountClaims,
-  type ExpenseSource,
-  imputePayable,
-  isAmbiguousAccount,
-} from "./_impute.ts";
+} from "./_execution_query.ts";
+import { buildBudgetExecutions, sum } from "./_budget_execution.ts";
 
 export const assemblyExecutionReport = async (ctx: Context, postgres: Postgres) => {
   const condominiumId = requireCondominiumId(ctx);
@@ -52,28 +47,16 @@ async function buildAssemblies(postgres: Postgres, condominiumId: string) {
   const budgetIds = [...new Set(refs.map((r) => r.budget_id))];
   if (budgetIds.length === 0) return [];
 
-  const lines = await loadBudgetLines(postgres, budgetIds);
+  const budgets = await loadBudgets(postgres, condominiumId);
+  const budgetById = new Map(budgets.map((b) => [b.id, b]));
+  const years = [...new Set(budgetIds.map((id) => budgetById.get(id)!.year))];
 
-  const budgetYear = new Map(refs.map((r) => [r.budget_id, r.budget_year]));
-  const accountIds = [...new Set(lines.map((l) => l.account_id))];
-  const years = [...new Set(refs.map((r) => r.budget_year))];
-
-  const [payables, quotaUnits] = await Promise.all([
-    loadPayables(postgres, condominiumId, budgetIds, accountIds, years),
+  const [lines, payables, quotaUnits] = await Promise.all([
+    loadBudgetLines(postgres, budgets.map((b) => b.id)),
+    loadPayables(postgres, condominiumId, budgetIds, years),
     loadQuotaUnits(postgres, condominiumId, budgetIds),
   ]);
-
-  const claims = buildAccountClaims(lines, budgetYear);
-  const reportedBudgetIds = new Set(budgetIds);
-
-  const expensesByBudget = new Map<string, Array<PayableRow & { source: ExpenseSource }>>();
-  for (const p of payables) {
-    for (const hit of imputePayable(p, claims, reportedBudgetIds)) {
-      const list = expensesByBudget.get(hit.budgetId) ?? [];
-      list.push({ ...p, source: hit.source });
-      expensesByBudget.set(hit.budgetId, list);
-    }
-  }
+  const { byBudget } = buildBudgetExecutions(budgets, lines, payables);
 
   const quotasByBudget = new Map<string, typeof quotaUnits>();
   for (const q of quotaUnits) {
@@ -92,84 +75,33 @@ async function buildAssemblies(postgres: Postgres, condominiumId: string) {
   return [...byAssembly.values()].map((group) => {
     const head = group[0];
     const budgets = group.map((ref) => {
-      const budgetLines = lines.filter((l) => l.budget_id === ref.budget_id);
-      const expenses = expensesByBudget.get(ref.budget_id) ?? [];
+      const budget = budgetById.get(ref.budget_id)!;
       const units = quotasByBudget.get(ref.budget_id) ?? [];
 
-      const counted = expenses.filter((e) => e.source !== "ambiguous");
-      const actualCents = sum(counted, (e) => e.original_amount);
-      const budgetedCents = sum(budgetLines, (l) => l.annual_amount);
-
-      const lineRows = budgetLines.map((l) => {
-        const mine = counted.filter((e) => e.account_id === l.account_id);
-        const lineActual = sum(mine, (e) => e.original_amount);
-        return {
-          accountId: l.account_id,
-          accountCode: l.account_code,
-          accountName: l.account_name,
-          budgetedCents: Number(l.annual_amount),
-          actualCents: lineActual,
-          varianceCents: Number(l.annual_amount) - lineActual,
-          chargeCount: mine.length,
-          ambiguous: isAmbiguousAccount(claims, l.account_id, ref.budget_year),
-        };
-      });
-
-      const issuedCents = sum(units, (u) => u.issued_cents);
-      const settledCents = sum(units, (u) => u.settled_cents);
-      const openCents = sum(units, (u) => u.open_cents);
+      const issuedCents = sum(units, (u) => Number(u.issued_cents));
+      const settledCents = sum(units, (u) => Number(u.settled_cents));
+      const openCents = sum(units, (u) => Number(u.open_cents));
 
       return {
-        id: ref.budget_id,
-        year: ref.budget_year,
-        type: ref.budget_type,
-        status: ref.budget_status,
-        installments: ref.installments,
-        approvedAt: ref.approved_at,
+        id: budget.id,
+        year: budget.year,
+        type: budget.type,
+        status: budget.status,
+        installments: budget.installments,
+        approvedAt: budget.approved_at,
         agendaItem: {
           id: ref.agenda_item_id,
           sequence: Number(ref.sequence),
           subject: ref.subject,
           approved: ref.approved,
         },
-        budgetedCents,
-        actualCents,
-        varianceCents: budgetedCents - actualCents,
-        executionPct: budgetedCents > 0 ? Math.round((actualCents / budgetedCents) * 100) : 0,
-        taggedCents: sum(expenses.filter((e) => e.source === "tagged"), (e) => e.original_amount),
-        inferredCents: sum(
-          expenses.filter((e) => e.source === "inferred"),
-          (e) => e.original_amount,
-        ),
-        ambiguousCents: sum(
-          expenses.filter((e) => e.source === "ambiguous"),
-          (e) => e.original_amount,
-        ),
-        ambiguousCount: expenses.filter((e) => e.source === "ambiguous").length,
-        openPayableCents: sum(counted, (e) => e.open_amount),
-        lines: lineRows,
-        expenses: expenses.map((e) => ({
-          id: e.id,
-          code: e.code,
-          description: e.description,
-          invoiceNumber: e.invoice_number,
-          accountCode: e.account_code,
-          accountName: e.account_name,
-          supplierName: e.supplier_name,
-          competencePeriod: e.competence_period,
-          dueDate: e.due_date,
-          status: e.status,
-          originalAmountCents: Number(e.original_amount),
-          settledAmountCents: Number(e.settled_amount),
-          openAmountCents: Number(e.open_amount),
-          source: e.source,
-        })),
+        ...byBudget.get(budget.id)!,
         quotas: {
           issuedCents,
           settledCents,
           openCents,
           collectionPct: issuedCents > 0 ? Math.round((settledCents / issuedCents) * 100) : 0,
-          chargeCount: sum(units, (u) => u.charge_count),
+          chargeCount: sum(units, (u) => Number(u.charge_count)),
           unitsTotal: units.length,
           unitsSettled: units.filter((u) => Number(u.open_cents) === 0).length,
           unitsPending: units.filter((u) => Number(u.open_cents) > 0).length,
@@ -217,8 +149,4 @@ function stripDetail(a: AssemblyExecution) {
       return { ...rest, quotas: quotaRest };
     }),
   };
-}
-
-function sum<T>(rows: T[], pick: (row: T) => number | string): number {
-  return rows.reduce((acc, row) => acc + Number(pick(row)), 0);
 }

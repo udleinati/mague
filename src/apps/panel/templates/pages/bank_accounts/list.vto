@@ -126,7 +126,7 @@
 {{# Histórico de reclassificações entre bolsas. Só aparece quando existe -
    condomínios que nunca transferiram não precisam do ruído. #}}
 {{ if fcrTransfers.length > 0 }}
-  <div class="mt-6">
+  <div class="mt-6" id="fcr-transfers">
     {{ layout "partials/table_card.vto" { title: "Transferências entre bolsas", count: fcrTransfers.length, subtitle: "Reclassificação contabilística - o dinheiro não sai do banco" } }}
       <table class="table table-sm">
         <thead>
@@ -134,7 +134,8 @@
             <th class="pl-4">Data</th>
             <th>Movimento</th>
             <th class="text-right">Valor</th>
-            <th class="pr-4">Motivo</th>
+            <th>Motivo</th>
+            <th class="pr-4">Orçamento reforçado</th>
           </tr>
         </thead>
         <tbody>
@@ -149,7 +150,22 @@
                 {{ /if }}
               </td>
               <td class="text-right tabular-nums font-semibold">{{ t.amountCents |> formatMoney }}</td>
-              <td class="pr-4 text-base-content/70">{{ t.reason }}</td>
+              <td class="text-base-content/70">{{ t.reason }}</td>
+              <td class="pr-4">
+                {{ if t.direction === "to_ordinary" }}
+                  <form method="post" action="/admin/c/{{ currentCondominiumId }}/bank-accounts/fcr-transfer/{{ t.id }}/budget" class="flex items-center gap-2">
+                    <select name="budgetId" aria-label="Orçamento reforçado por esta transferência" class="select select-xs select-bordered">
+                      <option value="" {{ if !t.budgetId }}selected{{ /if }}>Nenhum</option>
+                      {{ for b of budgets }}
+                        <option value="{{ b.id }}" {{ if t.budgetId === b.id }}selected{{ /if }}>{{ b.label }}</option>
+                      {{ /for }}
+                    </select>
+                    <button type="submit" class="btn btn-xs">Guardar</button>
+                  </form>
+                {{ else }}
+                  <span class="text-base-content/40">-</span>
+                {{ /if }}
+              </td>
             </tr>
           {{ /for }}
         </tbody>

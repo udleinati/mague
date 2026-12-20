@@ -1,4 +1,4 @@
-// Regra de imputação despesa -> orçamento do relatório por Ata. Pura (sem BD)
+// Regra de imputação despesa -> orçamento dos relatórios de execução. Pura (sem BD)
 // porque é aqui que mora o risco: contar a mesma fatura em duas obras, ou
 // não contar nenhuma, muda o número que vai à assembleia.
 //
@@ -55,8 +55,8 @@ export function isAmbiguousAccount(
 
 /**
  * Orçamentos a que esta despesa conta, e com que confiança. Lista vazia = a
- * despesa não pertence a nenhum orçamento em relatório (rubrica fora deles,
- * ou etiqueta a apontar para um orçamento sem Ata).
+ * despesa não pertence a nenhum orçamento em relatório (rubrica fora deles).
+ * Etiqueta para um orçamento fora de `reportedBudgetIds` cai na inferência.
  */
 export function imputePayable(
   payable: ImputablePayable,

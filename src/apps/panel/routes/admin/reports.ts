@@ -19,6 +19,11 @@ export function registerReportsRoutes(panelRouter: Hono): void {
     return c.html(await cashflowReport({ months: c.req.query("months") }));
   });
 
+  panelRouter.get("/admin/c/:cid/reports/budget-execution", async (c) => {
+    const { budgetExecutionReport } = await import("../../controllers/reports.ts");
+    return c.html(await budgetExecutionReport({ year: c.req.query("year") }));
+  });
+
   panelRouter.get("/admin/c/:cid/reports/assemblies", async (c) => {
     const { assembliesReport } = await import("../../controllers/reports.ts");
     return c.html(await assembliesReport());

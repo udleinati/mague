@@ -89,8 +89,14 @@ Transação (fcr_transfer/create.ts):
 ```
 
 Não há `bank_transaction` (não é um movimento bancário) nem charge (não é dívida de ninguém).
-`GET /fcr-transfers` devolve o histórico, mais recente primeiro. A API só tem criar e listar: um
-engano corrige-se com a transferência no sentido contrário.
+`GET /fcr-transfers` devolve o histórico, mais recente primeiro. Valor, data e sentido não se
+editam: um engano corrige-se com a transferência no sentido contrário.
+
+A única coisa editável é a **ligação a um orçamento** (`budget_id`, só em `to_ordinary`):
+`PATCH /fcr-transfers/:transferId/budget` com `{ budgetId: string | null }`
+(`fcr_transfer/set_budget.ts`), na tabela de transferências em Contas bancárias. Diz que obra o
+fundo ajudou a pagar e soma ao previsto desse orçamento nos relatórios de execução. Não mexe no
+ledger. Ver [ADR 0041](../adr/0041-assembly-budget-execution-imputation.md).
 
 ### 5. Utilização do fundo
 
@@ -98,7 +104,8 @@ Não existe um tipo de charge nem uma marca que diga que uma despesa foi paga pe
 de uma despesa credita sempre a bolsa ordinária, porque `fn_charge_fcr_split` só devolve parte FCR
 para charges com linhas `723`. Usar o fundo é, por isso, uma sequência de dois passos:
 
-1. transferência `to_ordinary` pelo valor a usar, com o motivo a identificar a deliberação;
+1. transferência `to_ordinary` pelo valor a usar, com o motivo a identificar a deliberação, ligada
+   ao orçamento da obra quando existe;
 2. despesa normal ([02 - despesas](./02-fluxo-despesas.md)), paga a partir da bolsa ordinária.
 
 A deliberação regista-se como ponto da ordem do dia com `item_type='approve_fcr_usage'`, que exige
@@ -156,7 +163,7 @@ ligado à transferência nem à despesa: `assembly_agenda_item.ref_type` só ace
 - [ADR 0010](../adr/0010-quota-rounding-big-unit.md) - arredondamento na distribuição das quotas.
 - Testes pgTAP em [`test_sql/tests/`](../../test_sql/tests/): `0002_quota_double_entry.sql`,
   `0044_settlement_fcr_split.sql`, `0046_fcr_split_edge_cases.sql`, `0047_fcr_rounding_drift.sql`,
-  `0064_fcr_transfer.sql`.
+  `0064_fcr_transfer.sql`, `0069_fcr_transfer_budget.sql`.
 - Outros testes: [`api_bank_balance_fcr_test.ts`](../../test_api/api_bank_balance_fcr_test.ts),
   [`fcr_transfer_test.ts`](../../src/apps/api/libs/model/fcr_transfer_test.ts),
   [`fcr_transfer_views_test.ts`](../../src/apps/panel/fcr_transfer_views_test.ts).

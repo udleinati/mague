@@ -1,6 +1,7 @@
 // Schema Drizzle para `finance.fcr_transfer` (transferência entre a bolsa
 // ordinária e a bolsa FCR do condomínio).
 // Append-only: sem updated_*/deleted_* - corrigir é lançar a inversa.
+// Exceção: `budget_id` é etiqueta de leitura, muda sem tocar no ledger.
 
 import { date, integer, pgSchema, text, timestamp, varchar } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
@@ -20,8 +21,11 @@ export const fcrTransfer = schema.table("fcr_transfer", {
   amountCents: integer("amount_cents").notNull(),
   transferDate: date("transfer_date").notNull(),
   reason: text("reason").notNull(),
+  // Orçamento que esta saída do FCR reforça (só to_ordinary). Ver ADR 0041.
+  budgetId: text("budget_id"),
 
   createdBy: actorColumn("created_by").notNull().default(sql`'{}'::jsonb`),
+  updatedBy: actorColumn("updated_by"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });
 

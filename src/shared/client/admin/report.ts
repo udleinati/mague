@@ -23,7 +23,13 @@ export interface CashMovementEvent {
 export interface CashMovementsReport {
   year: number;
   availableYears: number[];
-  opening: { ordinaryCents: number; fcrCents: number; totalCents: number };
+  /** `openedOn`: data do saldo de abertura, quando foi lançado neste ano. */
+  opening: {
+    ordinaryCents: number;
+    fcrCents: number;
+    totalCents: number;
+    openedOn: string | null;
+  };
   closing: { ordinaryCents: number; fcrCents: number; totalCents: number };
   totals: {
     ordinaryInCents: number;
@@ -105,15 +111,52 @@ export interface CashflowReport {
   };
 }
 
-export interface AssemblyBudgetExecution {
-  id: string;
-  year: string;
-  type: string;
-  status: string;
-  installments: number | null;
-  approvedAt: string | null;
-  agendaItem: { id: string; sequence: number; subject: string; approved: boolean | null };
+export interface BudgetExecutionLine {
+  key: string;
+  /** `account` = rubrica aprovada; `fcr` = reforço por repartir; `tagged` = etiquetadas noutra rubrica. */
+  kind: "account" | "fcr" | "tagged";
+  accountCode: string;
+  accountName: string;
+  approvedCents: number;
+  fcrCents: number;
   budgetedCents: number;
+  grossCents: number;
+  recoveredCents: number;
+  actualCents: number;
+  varianceCents: number;
+  executionPct: number;
+  chargeCount: number;
+  ambiguous: boolean;
+}
+
+export interface BudgetExecutionExpense {
+  id: string;
+  code: string | null;
+  description: string;
+  invoiceNumber: string | null;
+  accountCode: string | null;
+  accountName: string | null;
+  supplierName: string | null;
+  competencePeriod: string;
+  dueDate: string | null;
+  status: string;
+  originalAmountCents: number;
+  settledAmountCents: number;
+  openAmountCents: number;
+  grossCents: number;
+  recoveredCents: number;
+  actualCents: number;
+  source: "tagged" | "inferred" | "ambiguous" | null;
+  lineKey: string | null;
+}
+
+/** Previsto = aprovado + reforço do FCR. Gasto = bruto - recuperado (refaturado ou devolvido). */
+export interface BudgetExecutionTotals {
+  approvedCents: number;
+  fcrReinforcementCents: number;
+  budgetedCents: number;
+  grossCents: number;
+  recoveredCents: number;
   actualCents: number;
   varianceCents: number;
   executionPct: number;
@@ -122,32 +165,53 @@ export interface AssemblyBudgetExecution {
   ambiguousCents: number;
   ambiguousCount: number;
   openPayableCents: number;
-  lines?: Array<{
-    accountId: string;
-    accountCode: string;
-    accountName: string;
-    budgetedCents: number;
+}
+
+export interface BudgetExecutionReport {
+  year: number;
+  availableYears: number[];
+  isCurrentYear: boolean;
+  cash: {
+    opening: {
+      ordinaryCents: number;
+      fcrCents: number;
+      totalCents: number;
+      openedOn: string | null;
+    };
+    closing: { ordinaryCents: number; fcrCents: number; totalCents: number };
+    inCents: number;
+    outCents: number;
+  };
+  openPayableCents: number;
+  unlinkedFcr: { count: number; cents: number };
+  budgets: Array<
+    BudgetExecutionTotals & {
+      id: string;
+      year: string;
+      type: string;
+      notes: string | null;
+      lines: BudgetExecutionLine[];
+      expenses: BudgetExecutionExpense[];
+    }
+  >;
+  offBudget: {
+    grossCents: number;
+    recoveredCents: number;
     actualCents: number;
-    varianceCents: number;
-    chargeCount: number;
-    ambiguous: boolean;
-  }>;
-  expenses?: Array<{
-    id: string;
-    code: string | null;
-    description: string;
-    invoiceNumber: string | null;
-    accountCode: string | null;
-    accountName: string | null;
-    supplierName: string | null;
-    competencePeriod: string;
-    dueDate: string | null;
-    status: string;
-    originalAmountCents: number;
-    settledAmountCents: number;
-    openAmountCents: number;
-    source: "tagged" | "inferred" | "ambiguous";
-  }>;
+    expenses: BudgetExecutionExpense[];
+  };
+}
+
+export interface AssemblyBudgetExecution extends BudgetExecutionTotals {
+  id: string;
+  year: string;
+  type: string;
+  status: string;
+  installments: number | null;
+  approvedAt: string | null;
+  agendaItem: { id: string; sequence: number; subject: string; approved: boolean | null };
+  lines?: BudgetExecutionLine[];
+  expenses?: BudgetExecutionExpense[];
   quotas: {
     issuedCents: number;
     settledCents: number;
@@ -196,6 +260,10 @@ declare module "../admin.ts" {
       params?: { months?: string | number },
       requestInit?: RequestInit,
     ): AsyncResult<CashflowReport>;
+    budgetExecutionReport(
+      params?: { year?: string | number },
+      requestInit?: RequestInit,
+    ): AsyncResult<BudgetExecutionReport>;
     assemblyExecutionReport(
       requestInit?: RequestInit,
     ): AsyncResult<{ assemblies: AssemblyExecution[] }>;
@@ -216,6 +284,15 @@ export function registerReportMethods(): void {
   ManagerResource.prototype.cashflowReport = function (params, requestInit) {
     const qs = params?.months ? `?months=${encodeURIComponent(String(params.months))}` : "";
     return this.request<CashflowReport>("GET", `/reports/cashflow${qs}`, requestInit);
+  };
+
+  ManagerResource.prototype.budgetExecutionReport = function (params, requestInit) {
+    const qs = params?.year ? `?year=${encodeURIComponent(String(params.year))}` : "";
+    return this.request<BudgetExecutionReport>(
+      "GET",
+      `/reports/budget-execution${qs}`,
+      requestInit,
+    );
   };
 
   ManagerResource.prototype.assemblyExecutionReport = function (requestInit) {

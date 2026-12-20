@@ -547,9 +547,15 @@ vencido tem balde próprio e conta no saldo projetado. **Não conta**: quotas de
 ainda por gerar, e créditos de frações por usar (declarados à parte - abatem em cobranças futuras,
 não são saída de caixa). _Avoid_: fluxo de caixa (reservar para o realizado), forecast.
 
-**Execução por Ata** (`/reports/assemblies`): o que uma assembleia aprovou vs o que aconteceu.
-Previsto = Σ `budget_line` do orçamento que o ponto da ordem do dia refere. Efetivado = despesas
-imputadas a esse orçamento. Cobrado = quotas geradas por ele (`source_type='budget'`).
+**Execução do orçamento** (`/reports/budget-execution`): cada orçamento aprovado do ano (principal e
+suplementares) rubrica a rubrica, o que se gastou fora deles, e o caixa no início e no fim do ano.
+**Previsto** = Σ `budget_line` + **reforço do FCR** (transferências FCR → ordinária ligadas ao
+orçamento). **Gasto** = despesas imputadas, pagas ou não, menos o **recuperado** (refaturado a
+frações ou devolvido pelo fornecedor). **Folga** = previsto - gasto; negativa = acima do previsto. O
+gasto conta pela competência e o caixa pela data do movimento: não têm de coincidir.
+
+**Execução por Ata** (`/reports/assemblies`): a mesma execução, vista a partir da assembleia que
+aprovou o orçamento, com a cobrança das quotas geradas por ele (`source_type='budget'`).
 
 **Imputação (de despesa a orçamento):** etiqueta manual `finance.charge.budget_id` ganha à
 inferência por rubrica + ano; rubrica partilhada por dois orçamentos do mesmo ano fica **ambígua** e

@@ -1,0 +1,81 @@
+{{# Tabela previsto x gasto por rubrica, partilhada por "Execução do orçamento" e
+   "Execução por Ata". Corpo de um `table_card.vto`.
+   Recebe: b (orçamento com lines + totais), cid, expenses? (por lineKey - torna
+   cada linha expansível com as despesas que a compõem). #}}
+{{ set _expandable = expenses ?? null }}
+<table class="table table-sm">
+  <thead>
+    <tr>
+      <th>Rubrica</th>
+      <th class="text-right">Previsto</th>
+      <th class="text-right">Gasto</th>
+      <th class="text-right">Folga</th>
+      <th class="min-w-[9rem]">Execução</th>
+      <th class="text-right">Despesas</th>
+    </tr>
+  </thead>
+  <tbody>
+    {{ for l of b.lines }}
+      {{ set _mine = _expandable ? (_expandable[l.key] ?? []) : [] }}
+      {{ set _rowId = "exec-" + b.id + "-" + l.key }}
+      <tr>
+        <td>
+          {{ if _mine.length > 0 }}
+            <button type="button" class="flex items-start gap-2 text-left cursor-pointer group" aria-expanded="false" aria-controls="{{ _rowId }}" data-exec-toggle>
+              <span class="text-base-content/40 transition-transform inline-block" data-chevron aria-hidden="true">›</span>
+              <span class="group-hover:underline">{{ l.accountName }}</span>
+            </button>
+          {{ else }}
+            <div class="{{ if _expandable }}pl-4{{ /if }}">{{ l.accountName }}</div>
+          {{ /if }}
+          <div class="text-xs text-base-content/50 {{ if _expandable }}pl-4{{ /if }}">
+            {{ if l.accountCode }}<span class="font-mono">{{ l.accountCode }}</span>{{ /if }}
+            {{ if l.kind === "fcr" }}por repartir pelas rubricas{{ /if }}
+            {{ if l.ambiguous }}
+              <span class="badge badge-xs badge-warning badge-outline ml-1" title="Esta rubrica pertence a mais do que um orçamento deste ano - as despesas precisam de etiqueta explícita">ambígua</span>
+            {{ /if }}
+          </div>
+        </td>
+        <td class="text-right tabular-nums align-top">
+          {{ l.budgetedCents |> formatMoney }}
+          {{ if l.approvedCents > 0 && l.fcrCents > 0 }}<div class="text-xs text-base-content/50 whitespace-nowrap">inclui {{ l.fcrCents |> formatMoney }} do FCR</div>{{ /if }}
+        </td>
+        <td class="text-right tabular-nums align-top">
+          {{ l.actualCents |> formatMoney }}
+          {{ if l.recoveredCents > 0 }}<div class="text-xs text-base-content/50 whitespace-nowrap">{{ l.grossCents |> formatMoney }} menos {{ l.recoveredCents |> formatMoney }} recuperados</div>{{ /if }}
+        </td>
+        <td class="text-right tabular-nums align-top {{ if l.varianceCents < 0 }}text-error font-semibold{{ /if }}">{{ l.varianceCents |> formatMoney }}</td>
+        <td class="align-top">
+          {{ if l.budgetedCents > 0 }}
+            <div class="flex items-center gap-2">
+              <div class="h-2 flex-1 rounded-full bg-base-200 overflow-hidden">
+                <div class="h-2 rounded-full {{ if l.varianceCents < 0 }}bg-error{{ else }}bg-info{{ /if }}" style="width: {{ String(Math.min(Math.max(l.executionPct, 0), 100)) }}%"></div>
+              </div>
+              <span class="text-xs tabular-nums w-10 text-right">{{ String(l.executionPct) }}%</span>
+            </div>
+          {{ else }}
+            <span class="text-xs text-base-content/40">sem previsão</span>
+          {{ /if }}
+        </td>
+        <td class="text-right tabular-nums align-top text-base-content/60">{{ String(l.chargeCount) }}</td>
+      </tr>
+      {{ if _mine.length > 0 }}
+        <tr id="{{ _rowId }}" class="hidden bg-base-200/30">
+          <td colspan="6" class="p-0">
+            {{ include "pages/reports/_execution_expenses.vto" { rows: _mine, cid: cid, showAccount: l.kind === "tagged" } }}
+          </td>
+        </tr>
+      {{ /if }}
+    {{ /for }}
+  </tbody>
+  <tfoot>
+    <tr class="font-semibold text-base-content">
+      <td>Total</td>
+      <td class="text-right tabular-nums">{{ b.budgetedCents |> formatMoney }}</td>
+      <td class="text-right tabular-nums">{{ b.actualCents |> formatMoney }}</td>
+      <td class="text-right tabular-nums {{ if b.varianceCents < 0 }}text-error{{ /if }}">{{ b.varianceCents |> formatMoney }}</td>
+      <td class="tabular-nums">{{ String(b.executionPct) }}%</td>
+      <td></td>
+    </tr>
+  </tfoot>
+</table>

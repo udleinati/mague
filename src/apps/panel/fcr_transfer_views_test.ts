@@ -22,6 +22,7 @@ const listCtx = (over: Record<string, unknown> = {}) => ({
   adminNav: testAdminNav,
   accounts: [],
   fcrTransfers: [],
+  budgets: [{ id: "obra", label: "2026 suplementar - Fachada" }],
   stats: baseStats,
   ...over,
 });
@@ -98,4 +99,20 @@ Deno.test("bolsas: histórico mostra sentido, valor e motivo de cada linha", asy
   assert(!html.includes(">to_fcr<"));
   assertStringIncludes(html, "Ordinária <span");
   assertStringIncludes(html, "FCR <span");
+});
+
+Deno.test("bolsas: só a saída do FCR se liga a um orçamento, e mostra o atual", async () => {
+  // Reforçar o FCR não paga obra nenhuma: oferecer a escolha ali levava a um 422.
+  const out = await render(
+    "pages/bank_accounts/list.vto",
+    listCtx({ fcrTransfers: [transfer({ direction: "to_ordinary", budgetId: "obra" })] }),
+  );
+  assertStringIncludes(out, "/bank-accounts/fcr-transfer/fcrt_1/budget");
+  assert(/<option value="obra" selected>/.test(out), "o orçamento ligado vem escolhido");
+
+  const into = await render(
+    "pages/bank_accounts/list.vto",
+    listCtx({ fcrTransfers: [transfer()] }),
+  );
+  assert(!into.includes("/bank-accounts/fcr-transfer/fcrt_1/budget"));
 });
