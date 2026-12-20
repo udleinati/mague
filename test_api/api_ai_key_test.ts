@@ -8,7 +8,7 @@ import { randomBytes } from "node:crypto";
 import { crc32, deflateSync } from "node:zlib";
 import { apiV1 } from "$api/modules/router.ts";
 import { bodyExample } from "$api/libs/api_key/docs.ts";
-import { API_KEY_BASE_PATH, API_KEY_ROUTES, ENTITIES } from "$api/libs/api_key/routes.ts";
+import { API_KEY_BASE_PATH, API_KEY_ROUTES, responseShape } from "$api/libs/api_key/routes.ts";
 import type { Shape } from "$api/libs/api_key/shapes.ts";
 import { loginAs, loginAsSuper } from "./_helpers/auth.ts";
 import { deleteTestUser, seedTestUser, sqlExec } from "./_helpers/db.ts";
@@ -187,6 +187,29 @@ async function seedTenant(label: string, text: string): Promise<Tenant> {
     note: `Adiantado por ${PERSON.name.toUpperCase()}, NIF 298 765 432, ${PERSON.email}`,
   });
   await post(`/charges/${ids.chargeId}/attachments`, fileForm());
+  ids.bankAccountId = await post("/bank-accounts", {
+    bankName: `Banco ${text}`,
+    iban: "PT50000201231234567890154",
+    accountName: `Conta ${text}`,
+    accountHolder: PERSON.name,
+  });
+  // No extrato vem o nome e o NIF de quem paga: é o que a máscara do banco tem de apanhar.
+  ids.id = await post("/bank_transactions", {
+    bankAccountId: ids.bankAccountId,
+    transactionDate: "2026-03-05",
+    amount: -1000,
+    description:
+      `TRF SEPA+ IMEDIATA P/ FORNECEDOR ${text.toUpperCase()} DE ${PERSON.name.toUpperCase()} ${PERSON.nif}`,
+    notes: `Conferido por ${PERSON.name}`,
+  });
+  await post("/settlements", {
+    settlementType: "bank_reconciliation",
+    debitChargeId: ids.chargeId,
+    bankTransactionId: ids.id,
+    amount: 1000,
+    settlementDate: "2026-03-05",
+    notes: `Pago a ${SUPPLIER_CONTACT}`,
+  });
   await post("/recurring_templates", {
     kind: "payable",
     description: `Contrato ${text}`,
@@ -310,7 +333,7 @@ describe("API key para IA", () => {
       const viaKey = await call("GET", path, bearer(read.key));
       assertEquals(viaKey.status, 200, `${r.path}: ${viaKey.text}`);
       const viaSession = await call("GET", path, a.session);
-      compare(viaSession.body.data, viaKey.body.data, ENTITIES[r.returns], r.path);
+      compare(viaSession.body.data, viaKey.body.data, responseShape(r), r.path);
       const lower = viaKey.text.toLowerCase();
       const personal = [
         ...Object.values(PERSON),
@@ -350,6 +373,42 @@ describe("API key para IA", () => {
     for (const [key, value] of Object.entries(PERSON)) assertEquals(viaSession[key], value, key);
     const charge = await call("GET", condo(a.cid, `/charges/${a.ids.chargeId}`), a.session);
     assertStringIncludes(charge.body.data.note, `${PERSON.name.toUpperCase()}, NIF 298 765 432`);
+  });
+
+  it("banco: o movimento diz o que pagou, e os nomes de quem paga vêm mascarados", async () => {
+    const tx = await call("GET", condo(a.cid, `/bank_transactions/${a.ids.id}`), bearer(read.key));
+    const masked = "TRF SEPA+ IMEDIATA P/ FORNECEDOR DO A DE Z***A T***S Q***A 2***2";
+    assertEquals([tx.body.data.description, tx.body.data.notes], [
+      masked,
+      "Conferido por Z***a T***s Q***a",
+    ]);
+    const paid = await call(
+      "GET",
+      condo(a.cid, `/settlements?bankTransactionId=${a.ids.id}`),
+      bearer(read.key),
+    );
+    type Link = {
+      amount: number;
+      status: string;
+      notes: string;
+      debitCharge: { id: string };
+      bankTransaction: { description: string };
+    };
+    assertEquals(
+      paid.body.data.map((l: Link) => [l.debitCharge.id, l.amount, l.status, l.notes]),
+      [[a.ids.chargeId, 1000, "active", "Pago a A***o T***s B***o"]],
+    );
+    assertEquals(paid.body.data[0].bankTransaction.description, masked);
+    const [account] =
+      (await call("GET", condo(a.cid, "/bank-accounts/with-stats"), bearer(read.key)))
+        .body.data;
+    assertEquals([account.iban, account.accountHolder], ["PT50***0154", "Z***a T***s Q***a"]);
+    // Com sessão sai tudo inteiro, como no painel.
+    const viaSession = await call("GET", condo(a.cid, `/bank_transactions/${a.ids.id}`), a.session);
+    assertStringIncludes(
+      viaSession.body.data.description,
+      `${PERSON.name.toUpperCase()} 298765432`,
+    );
   });
 
   it("outro condomínio: 404 igual ao de um que não existe, em todas as rotas abertas", async () => {

@@ -33,7 +33,7 @@ export interface ApiKeyRoute {
   list?: true;
   /** Recebe um ficheiro (`multipart/form-data`) em vez de JSON. */
   upload?: true;
-  /** Campos que a escrita não volta a ler: vinham vazios e enganavam a IA. */
+  /** Campos que esta rota não devolve: vinham vazios e enganavam a IA. */
   omits?: string[];
 }
 
@@ -55,6 +55,11 @@ export const ENTITIES = {
   "Contas do ano": shapes.annualAccounts,
   "Previsão de caixa": shapes.cashflow,
   "Movimentos do ano": shapes.cashMovements,
+  "Conta bancária": shapes.bankAccount,
+  "Saldos do banco": shapes.bankBalances,
+  "Resumo do banco": shapes.bankSummary,
+  "Movimento do banco": shapes.bankTransaction,
+  "Conciliação": shapes.settlement,
 } satisfies Record<string, Shape>;
 
 const p = (text: string, example: unknown): Param => ({ text, example });
@@ -437,6 +442,77 @@ export const API_KEY_ROUTES: ApiKeyRoute[] = [
     body: optionalAll(inspectionBody),
     returns: "Vistoria",
     omits: ["supplier"],
+  },
+  {
+    method: "GET",
+    path: "/bank-accounts/with-stats",
+    title: "Contas bancárias",
+    when: "Para saber que contas há, o saldo de cada uma e quantos movimentos faltam conciliar.",
+    returns: "Conta bancária",
+    list: true,
+  },
+  {
+    method: "GET",
+    path: "/bank-accounts/:bankAccountId",
+    title: "Ver uma conta bancária",
+    when: "Quando já tens o id. O saldo atual só vem na lista.",
+    returns: "Conta bancária",
+    omits: ["txCount", "pendingCount", "currentBalanceCents"],
+  },
+  {
+    method: "GET",
+    path: "/bank-accounts/balances",
+    title: "Saldos do banco",
+    when: "Para o dinheiro disponível, separado entre a conta corrente e o fundo comum de reserva.",
+    returns: "Saldos do banco",
+  },
+  {
+    method: "GET",
+    path: "/bank_transactions/activity_summary",
+    title: "Resumo do banco",
+    when: "Para entradas e saídas por mês e o número de movimentos por conciliar.",
+    returns: "Resumo do banco",
+  },
+  {
+    method: "GET",
+    path: "/bank_transactions",
+    title: "Listar movimentos do banco",
+    when: "Para ver o que entrou e saiu, e o que falta conciliar (`status=unreconciled,partial`).",
+    limits: "Os mais recentes primeiro. Sem `page` devolve até 500. Com `page`, a resposta traz " +
+      "`pagination`.",
+    query: {
+      status: p("Um ou mais estados, separados por vírgulas.", "unreconciled,partial"),
+      year: p("Ano do movimento.", 2026),
+      bankAccountId: p("Só desta conta.", "b2Kq09LmTs"),
+      page: p("Página, a começar em 1.", 1),
+      perPage: p("Quantos por página. Por omissão, 500.", 100),
+    },
+    returns: "Movimento do banco",
+    list: true,
+  },
+  {
+    method: "GET",
+    path: "/bank_transactions/:id",
+    title: "Ver um movimento do banco",
+    when: "Quando já tens o id.",
+    returns: "Movimento do banco",
+  },
+  {
+    method: "GET",
+    path: "/settlements",
+    title: "Listar conciliações",
+    when: "Para saber que cobrança, despesa ou fração um movimento do banco pagou " +
+      "(`bankTransactionId`), ou como foi paga uma cobrança ou despesa (`chargeId`).",
+    limits: "Devolve até 1000. Ignora as `reversed`.",
+    query: {
+      bankTransactionId: p("Um ou mais movimentos, separados por vírgulas.", "m5Rt71KcWq"),
+      chargeId: p("Só as desta cobrança, despesa ou crédito.", "c4Rt81MnZs"),
+      unitId: p("Só as desta fração.", "k3J9xQ2mZa"),
+      dateFrom: p("Desde esta data, inclusive.", "2026-01-01"),
+      dateTo: p("Até esta data, inclusive.", "2026-12-31"),
+    },
+    returns: "Conciliação",
+    list: true,
   },
   {
     method: "GET",

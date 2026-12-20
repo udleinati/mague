@@ -7,7 +7,13 @@ import { and, eq, gt, isNull, or, sql } from "drizzle-orm";
 import { AppError } from "$api/libs/error/app_error.ts";
 import { apiKeyFromHeader, hashApiKey } from "$api/libs/api_key/key.ts";
 import { type ApiKeyRoute, findApiKeyRoute, responseShape } from "$api/libs/api_key/routes.ts";
-import { applyShape, MASK, textMasker } from "$api/libs/api_key/filter.ts";
+import {
+  applyShape,
+  bankTextMasker,
+  MASK,
+  type Maskers,
+  textMasker,
+} from "$api/libs/api_key/filter.ts";
 import { loadUserMembership } from "$api/libs/membership/mod.ts";
 import { postgres } from "$api/libs/postgres/postgres.ts";
 import { schema } from "$api/libs/postgres/schemas/mod.ts";
@@ -36,9 +42,9 @@ export function apiKeyGate(): MiddlewareHandler<ApiEnv> {
     const call: Call = { keyId: null, patterns };
     try {
       const route = await authorize(c, token, call);
-      const maskText = await loadTextMasker(c.get("condominiumId")!);
+      const mask = await loadMaskers(c.get("condominiumId")!);
       await next();
-      await filterResponse(c, route, maskText);
+      await filterResponse(c, route, mask);
       logCall(c, call, c.res.status);
     } catch (e) {
       const error = e instanceof AppError || e instanceof HttpError
@@ -172,7 +178,7 @@ async function checkUpload(c: Context<ApiEnv>, route: ApiKeyRoute): Promise<void
   }
 }
 
-async function loadTextMasker(condominiumId: string) {
+async function loadMaskers(condominiumId: string): Promise<Maskers> {
   const [people, suppliers] = await postgres.query((db) =>
     Promise.all([
       db.query.occupant.findMany({
@@ -181,22 +187,32 @@ async function loadTextMasker(condominiumId: string) {
       }),
       db.query.supplier.findMany({
         where: (s, ops) => ops.eq(s.condominiumId, condominiumId),
-        columns: { contactName: true, contactEmail: true, contactPhone: true, nif: true },
+        columns: {
+          name: true,
+          contactName: true,
+          contactEmail: true,
+          contactPhone: true,
+          nif: true,
+        },
       }),
     ])
   );
-  return textMasker({
-    names: [...people.map((p) => p.name), ...suppliers.map((s) => s.contactName)],
-    emails: [...people.map((p) => p.email), ...suppliers.map((s) => s.contactEmail)],
-    phones: [...people.map((p) => p.phone), ...suppliers.map((s) => s.contactPhone)],
-    nifs: [...people.map((p) => p.nif), ...suppliers.map((s) => s.nif)],
-  });
+  const names = [...people.map((p) => p.name), ...suppliers.map((s) => s.contactName)];
+  return {
+    text: textMasker({
+      names,
+      emails: [...people.map((p) => p.email), ...suppliers.map((s) => s.contactEmail)],
+      phones: [...people.map((p) => p.phone), ...suppliers.map((s) => s.contactPhone)],
+      nifs: [...people.map((p) => p.nif), ...suppliers.map((s) => s.nif)],
+    }),
+    bank: bankTextMasker({ suppliers: suppliers.map((s) => s.name), people: names }),
+  };
 }
 
 async function filterResponse(
   c: Context<ApiEnv>,
   route: ApiKeyRoute,
-  maskText: (text: string) => string,
+  mask: Maskers,
 ): Promise<void> {
   const body = await c.res.json();
   const status = c.res.status as 200;
@@ -206,14 +222,14 @@ async function filterResponse(
     c.res = c.json({
       error: {
         code,
-        message: maskText(String(message ?? "")),
+        message: mask.text(String(message ?? "")),
         ...(errors && { detail: { errors } }),
       },
     }, status);
     return;
   }
   c.res = c.json({
-    data: applyShape(body.data, responseShape(route), maskText),
+    data: applyShape(body.data, responseShape(route), mask),
     ...(body.pagination && { pagination: body.pagination }),
   }, status);
 }
