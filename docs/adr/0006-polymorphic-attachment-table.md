@@ -53,6 +53,20 @@ Não existe FK polimórfica em PostgreSQL. A integridade é garantida por três 
   restore por condomínio. O `<shard>` (dois primeiros caracteres do id do pai) é sempre em
   minúsculas: num sistema de ficheiros case-insensitive, `J/` e `j/` colapsam e desalinham a key.
 
+### Fotos reduzidas antes de guardar
+
+`makeAttachmentManager.upload` e as vistorias passam o ficheiro por `shrinkImage`
+(`libs/attachments/shrink_image.ts`): um JPEG ou PNG com mais de 500 KB fica em JPEG, com 2400 px no
+lado maior e sem metadados (a foto de um telemóvel traz o local onde foi tirada).
+
+- O original não se guarda. Se a redução falhar ou não compensar, guarda-se o ficheiro como veio: um
+  upload nunca falha por isto.
+- O limite de tamanho aplica-se ao ficheiro enviado, não ao reduzido.
+- PDF, WEBP e HEIC ficam como vieram. Os seguros não passam por aqui: o documento é a prova
+  ([ADR 0016](./0016-insurance-evidence-from-source.md)).
+- Usa o `gm` (GraphicsMagick) da imagem Docker, num processo à parte com limite de memória e de
+  tempo.
+
 ### Adicionar um tipo de entidade
 
 1. Migration nova que substitui o CHECK `attachment_entity_type_check` com o tipo novo.

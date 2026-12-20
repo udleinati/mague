@@ -123,6 +123,15 @@ export const charge: Shape = {
   updatedAt,
 };
 
+// Sem o nome do ficheiro: costuma ter nomes de pessoas, e com `_` a máscara não os apanha.
+export const attachment: Shape = {
+  id,
+  chargeId: f("Despesa a que pertence.", "c4Rt81MnZs"),
+  mimeType: f("Tipo do ficheiro guardado.", "image/jpeg"),
+  fileSize: f("Tamanho guardado, em bytes.", 412300),
+  createdAt,
+};
+
 export const supplier: Shape = {
   id,
   name: f("Nome comercial.", "Elevadores Exemplo"),

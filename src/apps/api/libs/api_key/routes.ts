@@ -4,6 +4,7 @@
 import { INSPECTION_CATEGORIES } from "$api/libs/postgres/schemas/inspection.ts";
 import { PATHOLOGY_CATEGORIES } from "$api/libs/postgres/schemas/pathology.ts";
 import { TICKET_CATEGORIES } from "$api/libs/postgres/schemas/ticket.ts";
+import { env } from "$config/env.ts";
 import * as shapes from "./shapes.ts";
 import type { Shape } from "./shapes.ts";
 
@@ -13,6 +14,8 @@ export interface Param {
   text: string;
   example: unknown;
   required?: true;
+  /** Só aceita o valor do exemplo. */
+  fixed?: true;
 }
 export type Params = Record<string, Param>;
 
@@ -28,6 +31,8 @@ export interface ApiKeyRoute {
   /** Nome da entidade em `ENTITIES`. */
   returns: keyof typeof ENTITIES;
   list?: true;
+  /** Recebe um ficheiro (`multipart/form-data`) em vez de JSON. */
+  upload?: true;
   /** Campos que a escrita não volta a ler: vinham vazios e enganavam a IA. */
   omits?: string[];
 }
@@ -35,6 +40,7 @@ export interface ApiKeyRoute {
 export const ENTITIES = {
   "Fração": shapes.unit,
   "Cobrança ou despesa": shapes.charge,
+  "Anexo": shapes.attachment,
   "Fornecedor": shapes.supplier,
   "Rubrica": shapes.account,
   "Orçamento": shapes.budget,
@@ -117,6 +123,28 @@ const budgetBody: Params = {
   installments: p("Número de prestações, de 1 a 120. Só nos suplementares.", 6),
 };
 
+const expenseBody: Params = {
+  kind: { ...req("Sempre `payable`: uma key só cria despesas.", "payable"), fixed: true },
+  description: req(
+    "O que é, sem nomes nem NIF de pessoas.",
+    "Manutenção do elevador - março",
+  ),
+  amountCents: req("Total a pagar, com IVA, em cêntimos.", 15990),
+  issueDate: req("Data da fatura.", "2026-03-01"),
+  dueDate: p(
+    "Data limite de pagamento. Sem ela, a despesa nunca aparece como vencida.",
+    "2026-03-31",
+  ),
+  competencePeriod: p(
+    "Mês a que diz respeito, sempre com o dia 1. Por omissão, o mês de `issueDate`.",
+    "2026-03-01",
+  ),
+  supplierId: p("Fornecedor.", "s8Lw02KdPq"),
+  accountId: p("Rubrica. Normalmente é a `accountId` do fornecedor.", "a7Tn51RvBc"),
+  invoiceNumber: p("Número da fatura, até 100 caracteres.", "FT 2026/118"),
+  note: p("Nota interna: os condóminos não a veem.", "Fatura em papel no arquivo."),
+};
+
 const draftOnly = "Só funciona em orçamentos em rascunho (`draft`).";
 
 export const API_KEY_ROUTES: ApiKeyRoute[] = [
@@ -169,6 +197,37 @@ export const API_KEY_ROUTES: ApiKeyRoute[] = [
     title: "Ver uma cobrança ou despesa",
     when: "Quando já tens o id.",
     returns: "Cobrança ou despesa",
+  },
+  {
+    method: "POST",
+    path: "/charges",
+    title: "Criar uma despesa",
+    when: "Para registar uma conta a pagar, por exemplo a partir da foto de uma fatura. Fica por " +
+      "pagar (`open`) e conta logo nos relatórios; não faz nenhum pagamento.",
+    limits: "Uma key não altera nem cancela despesas: um engano corrige-se na aplicação.",
+    body: expenseBody,
+    returns: "Cobrança ou despesa",
+    omits: ["unit", "supplier", "account", "recoveredAmount"],
+  },
+  {
+    method: "GET",
+    path: "/charges/:chargeId/attachments",
+    title: "Ver os anexos de uma despesa",
+    when: "Para saber se a fatura já lá está. Não traz o ficheiro nem o nome dele.",
+    returns: "Anexo",
+    list: true,
+  },
+  {
+    method: "POST",
+    path: "/charges/:chargeId/attachments",
+    title: "Anexar a fatura",
+    when: "Para guardar a foto ou o PDF na despesa. Um ficheiro por pedido.",
+    limits:
+      `JPEG, PNG, WEBP, HEIC ou PDF, até ${env.upload.maxFileSizeMb} MB. As fotos JPEG e PNG ` +
+      "grandes são reduzidas e guardadas em JPEG: não precisas de as tratar antes.",
+    body: { file: req("O ficheiro, com o seu tipo.", "fatura.jpg") },
+    upload: true,
+    returns: "Anexo",
   },
   {
     method: "GET",

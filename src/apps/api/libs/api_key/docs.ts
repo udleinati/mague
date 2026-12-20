@@ -72,8 +72,10 @@ function routeSection(route: ApiKeyRoute): string {
       `  -H "Authorization: Bearer $KEY"${route.body ? " \\" : ""}`,
       ...(route.body
         ? [
-          `  -H "Content-Type: application/json" \\`,
-          `  -d '${JSON.stringify(bodyExample(route))}'`,
+          ...(route.upload ? [`  -F "file=@fatura.jpg;type=image/jpeg"`] : [
+            `  -H "Content-Type: application/json" \\`,
+            `  -d '${JSON.stringify(bodyExample(route))}'`,
+          ]),
         ]
         : []),
     ].join("\n") + "\n```",
@@ -146,7 +148,7 @@ administrador, consultas e registas dados **de um só condomínio**.
 - **Datas**: \`AAAA-MM-DD\`. Meses: \`AAAA-MM\`. Datas com hora em UTC.
 - **Respostas**: o resultado vem em \`data\`. Campos sem valor vêm a \`null\`.
 - **Corpo dos pedidos**: JSON, com \`Content-Type: application/json\`. Um campo fora da lista de cada
-  endereço é recusado.
+  endereço é recusado. A exceção é o envio de ficheiros, em \`multipart/form-data\`.
 
 ## A key
 
@@ -164,6 +166,18 @@ administrador, consultas e registas dados **de um só condomínio**.
 - **Quanto se gastou num fornecedor?** \`GET /suppliers\` para o id; depois
   \`GET /charges?kind=payable&supplierId=...&year=...\`. Ignora as \`cancelled\`.
 - **Estamos dentro do orçamento?** \`GET /reports/budget-execution?year=...\` e vê \`varianceCents\`.
+- **Registar uma conta a pagar a partir de uma foto ou PDF**:
+  1. Lê na fatura o fornecedor, o número, as datas e o total com IVA. Se um valor não se lê bem,
+     pergunta: não adivinhes.
+  2. \`GET /suppliers\` para o \`supplierId\` e a rubrica habitual (\`accountId\`). Se o fornecedor não
+     existe, uma key não o pode criar: diz à pessoa, que o cria na aplicação, ou segue sem ele. Para
+     outra rubrica, \`GET /chart_of_accounts\`.
+  3. **Confirma que ainda não existe**: \`GET /charges?kind=payable&supplierId=...&year=...\`. Procura
+     o mesmo \`invoiceNumber\`, ou o mesmo mês e valor: os lançamentos recorrentes criam despesas
+     sozinhos. Se já existe, não cries outra; propõe anexar a foto a essa.
+  4. Mostra os dados e espera pelo "ok".
+  5. \`POST /charges\`, e com o \`id\` que vier \`POST /charges/{chargeId}/attachments\`. Se só o anexo
+     falhar, repete só o anexo.
 - **Que inspeções estão a vencer?** \`GET /inspections?status=due_soon\` e depois
   \`?status=expired\`.
 - **Preparar o orçamento do próximo ano**: \`GET /reports/budget-execution\` para o gasto deste ano;
@@ -186,7 +200,8 @@ ${json({ error: { code: "INVALID_API_KEY", message: "Key inválida." } })}
   a keys.
 - **404** \`NOT_FOUND\`: não existe neste condomínio.
 - **409**: choca com o estado atual (por exemplo, alterar um orçamento já aprovado).
-- **415**: falta \`Content-Type: application/json\`.
+- **413** \`FILE_TOO_LARGE\`: o ficheiro passa o limite.
+- **415**: falta \`Content-Type: application/json\`, ou o tipo do ficheiro não é aceite.
 - **422**: os dados não fazem sentido juntos.
 - **429** \`RATE_LIMITED\`: demasiadas chamadas. Espera os segundos do cabeçalho \`Retry-After\`.
 - **5xx**: falha do nosso lado. Numa leitura, tenta mais tarde; numa escrita, consulta antes de

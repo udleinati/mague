@@ -2,10 +2,11 @@
 // falham se ela prometer o que a API não faz, abrir o que não deve ou falar em jargão.
 
 import { assert, assertEquals } from "@std/assert";
-import type { ZodObject, ZodType } from "zod";
+import { z, type ZodObject, type ZodType } from "zod";
 import adminRoutes from "$api/modules/admin/router.ts";
 import { budgetCreateSchema, budgetUpdateSchema } from "$api/libs/model/budget.ts";
 import { budgetLineCreateSchema, budgetLineUpdateSchema } from "$api/libs/model/budget_line.ts";
+import { chargeCreateSchema } from "$api/libs/model/charge.ts";
 import { inspectionCreateSchema, inspectionUpdateSchema } from "$api/libs/model/inspection.ts";
 import { pathologyCreateSchema, pathologyUpdateSchema } from "$api/libs/model/pathology.ts";
 import { ticketCreateSchema, ticketUpdateSchema } from "$api/libs/model/ticket.ts";
@@ -14,6 +15,9 @@ import { API_KEY_ROUTES, CATEGORY_TEXTS, ENTITIES } from "./routes.ts";
 import type { Shape } from "./shapes.ts";
 
 const BODY_SCHEMAS: Record<string, ZodType> = {
+  "POST /charges": chargeCreateSchema,
+  // Recebe um ficheiro: não há schema JSON, só o nome do campo.
+  "POST /charges/:chargeId/attachments": z.object({ file: z.string() }),
   "POST /tickets": ticketCreateSchema,
   "PATCH /tickets/:ticketId": ticketUpdateSchema,
   "POST /pathologies": pathologyCreateSchema,
@@ -53,6 +57,13 @@ Deno.test("nenhuma escrita aceita campos que publicam ou avisam pessoas", () => 
   // Mudar a fração mostra a ocorrência a outros moradores; a patologia pode estar em rascunho.
   const ticket = API_KEY_ROUTES.find((r) => r.method === "PATCH" && r.path.startsWith("/tickets"))!;
   assert(!("unitId" in ticket.body!) && !("pathologyId" in ticket.body!));
+});
+
+// Uma cobrança a uma fração aparece ao condómino e abate créditos; uma despesa não.
+Deno.test("uma key só cria despesas do condomínio", () => {
+  const { body } = API_KEY_ROUTES.find((r) => r.method === "POST" && r.path === "/charges")!;
+  assertEquals([body!.kind.example, body!.kind.fixed], ["payable", true]);
+  for (const field of ["unitId", "nature", "chargeType"]) assert(!(field in body!), field);
 });
 
 Deno.test("os campos e exemplos documentados são os que a API aceita", () => {

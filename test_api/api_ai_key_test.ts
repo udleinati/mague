@@ -3,6 +3,9 @@
 
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
+import { Buffer } from "node:buffer";
+import { randomBytes } from "node:crypto";
+import { crc32, deflateSync } from "node:zlib";
 import { apiV1 } from "$api/modules/router.ts";
 import { bodyExample } from "$api/libs/api_key/docs.ts";
 import { API_KEY_BASE_PATH, API_KEY_ROUTES, ENTITIES } from "$api/libs/api_key/routes.ts";
@@ -20,7 +23,17 @@ const PERSON = {
   phone: "+351 919 191 919",
   nif: "298765432",
 };
+// Com `_` em vez de espaços a máscara não apanha o nome: o nome do ficheiro não pode sair.
+const FILE_NAME = "Fatura_Zulmira_Quaresma.png";
 const SUPPLIER_CONTACT = "Abílio Testes Brandão";
+
+const EXPENSE = {
+  kind: "payable",
+  description: "Limpeza - março",
+  amountCents: 12345,
+  issueDate: "2026-03-05",
+  invoiceNumber: "FT 2026/77",
+};
 
 type Headers = Record<string, string>;
 interface Tenant {
@@ -41,10 +54,11 @@ async function call(
   body?: unknown,
   baseUrl = BASE_URL,
 ): Promise<Reply> {
+  const isJson = body !== undefined && !(body instanceof FormData);
   const res = await fetch(`${baseUrl}${path}`, {
     method,
-    headers: { ...headers, ...(body !== undefined && { "Content-Type": "application/json" }) },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    headers: { ...headers, ...(isJson && { "Content-Type": "application/json" }) },
+    body: isJson ? JSON.stringify(body) : body as FormData | undefined,
   });
   const text = await res.text();
   let json = null;
@@ -58,6 +72,39 @@ const bearer = (key: string): Headers => ({ Authorization: `Bearer ${key}` });
 const condo = (cid: string, path: string) => `/v1/admin/condominiums/${cid}${path}`;
 const fill = (path: string, ids: Record<string, string>) =>
   path.replace(/:(\w+)/g, (_, name) => ids[name] ?? "x");
+
+/** PNG cinzento com ruído: não comprime, como a foto de um telemóvel. */
+function noisePng(width: number, height: number): Uint8Array<ArrayBuffer> {
+  const chunk = (type: string, data: Uint8Array) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const [size, crc] = [Buffer.alloc(4), Buffer.alloc(4)];
+    size.writeUInt32BE(data.length);
+    crc.writeUInt32BE(crc32(body));
+    return Buffer.concat([size, body, crc]);
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header.writeUInt8(8, 8);
+  const rows = randomBytes((width + 1) * height);
+  for (let y = 0; y < height; y++) rows[y * (width + 1)] = 0;
+  return new Uint8Array(Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]),
+    chunk("IHDR", header),
+    chunk("IDAT", deflateSync(rows, { level: 1 })),
+    chunk("IEND", Buffer.alloc(0)),
+  ]));
+}
+
+function fileForm(
+  bytes: Uint8Array<ArrayBuffer> = noisePng(8, 8),
+  name = FILE_NAME,
+  type = "image/png",
+): FormData {
+  const form = new FormData();
+  form.set("file", new File([bytes], name, { type }));
+  return form;
+}
 
 async function docker(...args: string[]): Promise<string> {
   const out = await new Deno.Command("docker", { args, stdout: "piped", stderr: "piped" }).output();
@@ -139,6 +186,7 @@ async function seedTenant(label: string, text: string): Promise<Tenant> {
     accountId: ids.accountId,
     note: `Adiantado por ${PERSON.name.toUpperCase()}, NIF 298 765 432, ${PERSON.email}`,
   });
+  await post(`/charges/${ids.chargeId}/attachments`, fileForm());
   await post("/recurring_templates", {
     kind: "payable",
     description: `Contrato ${text}`,
@@ -265,6 +313,7 @@ describe("API key para IA", () => {
         "919191919",
         SUPPLIER_CONTACT,
         "Abilio Brandao",
+        "Zulmira_",
         a.email,
       ];
       for (const v of personal) {
@@ -283,12 +332,15 @@ describe("API key para IA", () => {
       UNION ALL SELECT row_to_json(t)::text FROM core.pathology t WHERE condominium_id = '${b.cid}'
       UNION ALL SELECT row_to_json(t)::text FROM core.inspection t WHERE condominium_id = '${b.cid}'
       UNION ALL SELECT row_to_json(t)::text FROM core.budget t WHERE condominium_id = '${b.cid}'
+      UNION ALL SELECT row_to_json(t)::text FROM finance.charge t WHERE condominium_id = '${b.cid}'
+      UNION ALL SELECT row_to_json(t)::text FROM core.attachment t WHERE condominium_id = '${b.cid}'
       UNION ALL SELECT row_to_json(t)::text FROM core.budget_line t WHERE budget_id = '${b.ids.budgetId}'
       ORDER BY 1) s`);
     for (const r of API_KEY_ROUTES) {
       const body = r.body && (r.method === "PATCH" ? { notes: "x", title: "x" } : bodyExample(r));
-      const allowed = body &&
-        Object.fromEntries(Object.entries(body).filter(([k]) => k in r.body!));
+      const allowed = r.upload
+        ? fileForm()
+        : body && Object.fromEntries(Object.entries(body).filter(([k]) => k in r.body!));
       // Condomínio B no endereço, com ids que existem em B.
       const other = await call(
         r.method,
@@ -329,6 +381,8 @@ describe("API key para IA", () => {
       UNION ALL SELECT row_to_json(t)::text FROM core.pathology t WHERE condominium_id = '${b.cid}'
       UNION ALL SELECT row_to_json(t)::text FROM core.inspection t WHERE condominium_id = '${b.cid}'
       UNION ALL SELECT row_to_json(t)::text FROM core.budget t WHERE condominium_id = '${b.cid}'
+      UNION ALL SELECT row_to_json(t)::text FROM finance.charge t WHERE condominium_id = '${b.cid}'
+      UNION ALL SELECT row_to_json(t)::text FROM core.attachment t WHERE condominium_id = '${b.cid}'
       UNION ALL SELECT row_to_json(t)::text FROM core.budget_line t WHERE budget_id = '${b.ids.budgetId}'
       ORDER BY 1) s`);
     assertEquals(after, before, "uma key de A alterou dados de B");
@@ -347,6 +401,8 @@ describe("API key para IA", () => {
         supplierId: b.ids.supplierId,
       }],
       ["PATCH", `/inspections/${a.ids.inspectionId}`, { supplierId: b.ids.supplierId }],
+      ["POST", "/charges", { ...EXPENSE, supplierId: b.ids.supplierId }],
+      ["POST", "/charges", { ...EXPENSE, accountId: b.ids.accountId }],
       ["POST", "/budgets", { year: 2026, parentBudgetId: b.ids.budgetId, installments: 2 }],
       ["POST", `/budgets/${a.ids.budgetId}/lines`, {
         accountId: b.ids.accountId,
@@ -401,7 +457,7 @@ describe("API key para IA", () => {
         r.method,
         condo(a.cid, fill(r.path, a.ids)),
         bearer(read.key),
-        bodyExample(r),
+        r.upload ? fileForm() : bodyExample(r),
       );
       assertEquals(reply.status, 403, `${r.method} ${r.path}`);
       assertEquals(reply.body.error.code, "READ_ONLY_KEY");
@@ -412,7 +468,7 @@ describe("API key para IA", () => {
     await resetCalls(write.id);
     for (const r of API_KEY_ROUTES.filter((r) => r.method !== "GET")) {
       // Os ids dos exemplos trocam-se pelos reais, como a IA faz.
-      const body = Object.fromEntries(
+      const body = r.upload ? fileForm() : Object.fromEntries(
         Object.entries(bodyExample(r)).map(([k, v]) => [
           k,
           k === "unitIds" ? [a.ids.unitId] : (k in a.ids ? a.ids[k] : v),
@@ -425,6 +481,12 @@ describe("API key para IA", () => {
         body,
       );
       assertEquals(reply.status, r.method === "POST" ? 201 : 200, `${r.path}: ${reply.text}`);
+      if (r.upload) {
+        const list = await call("GET", condo(a.cid, fill(r.path, a.ids)), bearer(write.key));
+        const saved = list.body.data.find((x: { id: string }) => x.id === reply.body.data.id);
+        assertEquals(saved, reply.body.data);
+        continue;
+      }
       // A IA confia no que a escrita devolve: tem de ser o mesmo que leria a seguir.
       const id = r.path.startsWith("/budgets") && r.path.includes("/lines")
         ? a.ids.budgetId
@@ -467,6 +529,77 @@ describe("API key para IA", () => {
     // Controlo: criada por uma pessoa, continua a aparecer logo.
     await call("POST", condo(a.cid, "/inspections"), a.session, body);
     assertStringIncludes((await portal()).text, text);
+  });
+
+  it("a foto de uma fatura vira uma despesa por pagar, com a foto reduzida em anexo", async () => {
+    await resetCalls(write.id);
+    const key = bearer(write.key);
+    const charge = await call("POST", condo(a.cid, "/charges"), key, {
+      ...EXPENSE,
+      supplierId: a.ids.supplierId,
+      accountId: a.ids.accountId,
+    });
+    assertEquals(charge.status, 201, charge.text);
+    const { id, kind, status, scope, originalAmount, openAmount } = charge.body.data;
+    assertEquals(
+      { kind, status, scope, originalAmount, openAmount },
+      {
+        kind: "payable",
+        status: "open",
+        scope: "condominium",
+        originalAmount: 12345,
+        openAmount: 12345,
+      },
+    );
+
+    const photo = noisePng(3000, 2000);
+    const path = condo(a.cid, `/charges/${id}/attachments`);
+    const sent = await call("POST", path, key, fileForm(photo));
+    assertEquals(sent.status, 201, sent.text);
+    assertEquals(sent.body.data.mimeType, "image/jpeg");
+    assert(sent.body.data.fileSize < photo.length, "a foto não foi reduzida");
+
+    // Quem administra abre a foto no painel; a key não.
+    const url = `${BASE_URL}${path}/${sent.body.data.id}`;
+    const saved = await fetch(url, { headers: a.session });
+    const bytes = new Uint8Array(await saved.arrayBuffer());
+    assertEquals([saved.headers.get("content-type"), bytes[0], bytes[1]], [
+      "image/jpeg",
+      0xFF,
+      0xD8,
+    ]);
+    assertStringIncludes(saved.headers.get("content-disposition")!, "Fatura_Zulmira_Quaresma.jpg");
+    assertEquals((await call("GET", `${path}/${sent.body.data.id}`, key)).status, 403);
+  });
+
+  it("uma key não cobra a uma fração nem envia outro tipo de ficheiro", async () => {
+    await resetCalls(write.id);
+    const key = bearer(write.key);
+    const count = () =>
+      sqlExec(
+        `SELECT (SELECT count(*) FROM finance.charge WHERE condominium_id = '${a.cid}') || ' ' ||
+        (SELECT count(*) FROM core.attachment WHERE condominium_id = '${a.cid}')`,
+      );
+    const before = await count();
+    const file = condo(a.cid, `/charges/${a.ids.chargeId}/attachments`);
+    const extra = fileForm();
+    extra.set("nome", "x");
+    const text = new TextEncoder().encode("<script>");
+    const cases: [string, unknown, number, string][] = [
+      [condo(a.cid, "/charges"), { ...EXPENSE, kind: "receivable" }, 400, "FIELD_NOT_ALLOWED"],
+      [condo(a.cid, "/charges"), { ...EXPENSE, unitId: a.ids.unitId }, 400, "FIELD_NOT_ALLOWED"],
+      [condo(a.cid, "/charges"), { ...EXPENSE, nature: "credit" }, 400, "FIELD_NOT_ALLOWED"],
+      [file, { file: "fatura.jpg" }, 415, "FILE_REQUIRED"],
+      [file, extra, 400, "FIELD_NOT_ALLOWED"],
+      [file, fileForm(text, "a.html", "text/html"), 415, "MIME_NOT_ALLOWED"],
+      [file, fileForm(text, "a.png"), 400, "MIME_CONTENT_MISMATCH"],
+      [file, fileForm(new Uint8Array(21 * 1024 * 1024), "a.png"), 413, "FILE_TOO_LARGE"],
+    ];
+    for (const [path, body, status, code] of cases) {
+      const r = await call("POST", path, key, body);
+      assertEquals([r.status, r.body?.error?.code], [status, code], r.text);
+    }
+    assertEquals(await count(), before);
   });
 
   it("campos, parâmetros e textos que a key não pode enviar são recusados sem efeito", async () => {

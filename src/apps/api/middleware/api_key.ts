@@ -138,6 +138,7 @@ async function checkInput(c: Context<ApiEnv>, route: ApiKeyRoute): Promise<void>
     throw refuse(400, "PARAM_NOT_ALLOWED", "Há um parâmetro que esta key não pode usar.");
   }
   if (route.method === "GET") return;
+  if (route.upload) return await checkUpload(c, route);
 
   if (!(c.req.header("content-type") ?? "").includes("application/json")) {
     throw refuse(415, "JSON_REQUIRED", "O corpo do pedido tem de ser JSON.");
@@ -146,12 +147,28 @@ async function checkInput(c: Context<ApiEnv>, route: ApiKeyRoute): Promise<void>
   if (body === null || typeof body !== "object" || Array.isArray(body)) {
     throw refuse(400, "INVALID_JSON", "O corpo do pedido tem de ser um objeto JSON.");
   }
-  if (!Object.keys(body).every((k) => Object.hasOwn(route.body ?? {}, k))) {
+  const allowed = Object.entries(body).every(([key, value]) => {
+    if (!Object.hasOwn(route.body ?? {}, key)) return false;
+    const { fixed, example } = route.body![key];
+    return !fixed || value === example;
+  });
+  if (!allowed) {
     throw refuse(400, "FIELD_NOT_ALLOWED", "Há um campo que esta key não pode escrever.");
   }
   // Gravar um texto lido com `***` apagava o original.
   if (JSON.stringify(body).includes(MASK)) {
     throw refuse(400, "MASKED_VALUE", "O texto tem `***`: gravá-lo apagava o valor original.");
+  }
+}
+
+async function checkUpload(c: Context<ApiEnv>, route: ApiKeyRoute): Promise<void> {
+  if (!(c.req.header("content-type") ?? "").includes("multipart/form-data")) {
+    throw refuse(415, "FILE_REQUIRED", "O pedido tem de levar um ficheiro (multipart/form-data).");
+  }
+  const form = await c.req.formData().catch(() => null);
+  if (form === null) throw refuse(400, "INVALID_FORM", "O ficheiro não chegou inteiro.");
+  if (![...form.keys()].every((k) => Object.hasOwn(route.body ?? {}, k))) {
+    throw refuse(400, "FIELD_NOT_ALLOWED", "Há um campo que esta key não pode escrever.");
   }
 }
 

@@ -20,8 +20,13 @@ inativa, porque ativa aparece logo aos condóminos.
   fechada às keys até alguém a acrescentar.
 - Um endereço pode bater em dois padrões do router (`/tickets/count` e `/tickets/:ticketId`).
   **Todos** têm de estar na lista, não só um.
-- Não há rotas de eliminação. Não entram ocupantes, utilizadores, banco, recibos, seguros, anexos,
+- Não há rotas de eliminação. Não entram ocupantes, utilizadores, banco, recibos, seguros,
   assembleias nem lembretes.
+- Uma key cria **despesas** (`kind` fixo em `payable`), para registar uma fatura a partir de uma
+  foto. Nunca cobranças: essas aparecem ao condómino e abatem créditos. Não paga, não altera nem
+  cancela: um engano corrige-se no painel.
+- O único ficheiro que uma key envia é o anexo de uma despesa, e nunca lê o conteúdo nem o nome de
+  um: lá dentro não há máscara possível.
 - Parâmetros e campos fora da descrição da rota são recusados (400), em vez de ignorados. Os campos
   que publicam no portal ou enviam email (`status`, `visibility`, a fração de uma ocorrência já
   criada, ...) não se descrevem.
@@ -98,7 +103,7 @@ que o guia promete são a mesma lista.
 
 - Rota acrescentada a `API_KEY_ROUTES` cujo handler não filtra por `condominiumId`.
 - Campo com dados de uma pessoa descrito sem `masked`.
-- Campo de escrita que publica no portal, envia email ou mexe em dinheiro.
+- Campo de escrita que publica no portal, envia email, cobra a uma fração ou mexe em pagamentos.
 - Middleware montado antes de `apiKeyGate()`, ou rota montada fora de `/v1`.
 - Código que procura a key no endereço ou a escreve num log.
 - `error.message` de um erro de BD num log ou numa resposta.

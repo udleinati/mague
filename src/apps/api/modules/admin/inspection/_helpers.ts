@@ -303,6 +303,7 @@ import {
   softDeleteAttachmentsForEntity,
   uploadAttachment as sharedUpload,
 } from "$api/libs/attachments/mod.ts";
+import { shrinkImage } from "$api/libs/attachments/shrink_image.ts";
 
 export async function addAttachment(
   postgres: Postgres,
@@ -321,9 +322,7 @@ export async function addAttachment(
     entityType: "inspection",
     entityId: args.inspectionId,
     actor: args.actor,
-    filename: args.filename,
-    mimeType: args.mimeType,
-    bytes: args.bytes,
+    ...await shrinkImage(args),
   });
   return att as unknown as InspectionAttachmentSelect;
 }
