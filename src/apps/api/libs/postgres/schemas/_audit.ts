@@ -63,3 +63,15 @@ export const emailLog = auditSchema.table("email_log", {
   attachments: jsonb("attachments").$type<EmailAttachmentMeta[]>(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });
+
+// ─── audit.api_key_download ──────────────────────────────────────────────
+// Cada ficheiro descarregado com uma API key (ADR 0042). Append-only, sem FK.
+export const apiKeyDownload = auditSchema.table("api_key_download", {
+  id: bigint("id", { mode: "bigint" }).generatedAlwaysAsIdentity(),
+  condominiumId: text("condominium_id").notNull(),
+  actor: jsonb("actor").$type<ActorSnapshot>().notNull(),
+  entityType: varchar("entity_type", { length: 40 }).notNull(),
+  entityId: text("entity_id").notNull(),
+  attachmentId: text("attachment_id").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});

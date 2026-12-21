@@ -17,6 +17,7 @@ import {
 import { loadUserMembership } from "$api/libs/membership/mod.ts";
 import { postgres } from "$api/libs/postgres/postgres.ts";
 import { schema } from "$api/libs/postgres/schemas/mod.ts";
+import { apiKeyDownload } from "$api/libs/postgres/schemas/_audit.ts";
 import { countApiKeyCall } from "$api/libs/rate_limit/api_key.ts";
 import { env } from "$config/env.ts";
 import { type ApiEnv, requestActor } from "./api_auth.ts";
@@ -44,7 +45,7 @@ export function apiKeyGate(): MiddlewareHandler<ApiEnv> {
       const route = await authorize(c, token, call);
       const mask = await loadMaskers(c.get("condominiumId")!);
       await next();
-      await filterResponse(c, route, mask);
+      await filterResponse(c, route, mask, call);
       logCall(c, call, c.res.status);
     } catch (e) {
       const error = e instanceof AppError || e instanceof HttpError
@@ -213,7 +214,10 @@ async function filterResponse(
   c: Context<ApiEnv>,
   route: ApiKeyRoute,
   mask: Maskers,
+  call: Call,
 ): Promise<void> {
+  // O ficheiro sai tal como a aplicação o serve; só os erros passam pelo filtro.
+  if (route.download && c.res.ok) return await recordDownload(c, route, call.patterns[0]);
   const body = await c.res.json();
   const status = c.res.status as 200;
   if (!c.res.ok) {
@@ -232,6 +236,30 @@ async function filterResponse(
     data: applyShape(body.data, responseShape(route), mask),
     ...(body.pagination && { pagination: body.pagination }),
   }, status);
+}
+
+// Antes de o ficheiro sair: se o registo falhar, a descarga é recusada.
+async function recordDownload(
+  c: Context<ApiEnv>,
+  route: ApiKeyRoute,
+  pattern: string,
+): Promise<void> {
+  const values = c.req.path.split("/");
+  const params = Object.fromEntries(
+    pattern.split("/").flatMap((part, i) =>
+      part.startsWith(":") ? [[part.slice(1), values[i]]] : []
+    ),
+  );
+  const { cid: _, attachmentId, ...parent } = params;
+  await postgres.query((db) =>
+    db.insert(apiKeyDownload).values({
+      condominiumId: c.get("condominiumId")!,
+      actor: c.get("actor")!,
+      entityType: route.download!,
+      entityId: Object.values(parent)[0],
+      attachmentId,
+    })
+  );
 }
 
 // Uma linha por chamada: id da key, rota e resultado. Nunca a key, o endereço completo nem valores.

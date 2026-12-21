@@ -1,9 +1,9 @@
 -- 0071_api_key.sql
 --
--- API keys (ADR 0042) e hashes fora do log de auditoria.
+-- API keys (ADR 0042) e hashes fora do log de auditoria. Registo das descargas por key.
 
 BEGIN;
-SELECT plan(8);
+SELECT plan(11);
 
 INSERT INTO core.condominium (id, name) VALUES ('cd_key', 'Key Test Condo');
 INSERT INTO core."user" (id, email, password_hash)
@@ -55,6 +55,20 @@ SELECT is(
       AND (snapshot ? 'password_hash' OR diff -> 'before' ? 'password_hash'
            OR diff -> 'after' ? 'password_hash')),
   0::bigint, 'a migration apagou os hashes antigos');
+
+-- Cada descarga diz quem (pessoa e key) e o quê; depois de registada, não muda.
+INSERT INTO audit.api_key_download (condominium_id, actor, entity_type, entity_id, attachment_id)
+  VALUES ('cd_key', '{"user_id":"usr_key","api_key_id":"key_1"}', 'document', 'doc_1', 'att_1');
+SELECT throws_ok(
+  $$INSERT INTO audit.api_key_download (condominium_id, actor, entity_type, entity_id, attachment_id)
+    VALUES ('cd_key', '{"user_id":"usr_key"}', 'document', 'doc_1', 'att_1')$$,
+  '23514', NULL, 'uma descarga sem a key não entra');
+SELECT throws_ok(
+  $$UPDATE audit.api_key_download SET attachment_id = 'att_2' WHERE attachment_id = 'att_1'$$,
+  'P0001', NULL, 'o registo de uma descarga não se altera');
+SELECT throws_ok(
+  $$DELETE FROM audit.api_key_download WHERE attachment_id = 'att_1'$$,
+  'P0001', NULL, 'nem se apaga');
 
 SELECT * FROM finish();
 ROLLBACK;

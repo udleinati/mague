@@ -5,7 +5,8 @@
 Um administrador quer que um assistente de IA (Claude Code, Codex, Cursor, n8n) consulte e atualize
 os dados do seu condomínio. O JWT de sessão não serve: dá acesso a tudo o que a pessoa pode fazer,
 expira por inatividade e obrigaria a entregar a senha. O que a IA lê passa também pela empresa que a
-fornece, por isso nomes, NIF, emails e telefones não podem sair.
+fornece, por isso nomes, NIF, emails e telefones não podem sair. A exceção são os ficheiros (atas,
+faturas, contratos): a IA precisa de os ler e lá dentro não há máscara possível.
 
 ## Decisão
 
@@ -30,8 +31,10 @@ mascarado e não dava pelo repetido.
 - Uma key cria **fornecedores**, para a fatura de um fornecedor que ainda não existe: nome, nome
   legal, NIF, rubrica habitual e notas. Nunca contactos, que são dados de uma pessoa, e não altera
   um fornecedor já criado.
-- O único ficheiro que uma key envia é o anexo de uma despesa, e nunca lê o conteúdo nem o nome de
-  um (PDF, anexo, texto lido por OCR, link de download): lá dentro não há máscara possível.
+- O único ficheiro que uma key envia é o anexo de uma despesa. Descarrega os anexos de documentos,
+  assembleias e despesas pela mesma rota e pelo mesmo serviço da aplicação (`manager.serve`): os
+  bytes saem da API, nunca por redirecionamento para o armazenamento, que o assistente pode não
+  alcançar. Os outros anexos (ocorrências, patologias, vistorias, seguros) continuam fechados.
 - Parâmetros e campos fora da descrição da rota são recusados (400), em vez de ignorados. Os campos
   que publicam no portal ou enviam email (`status`, `visibility`, a fração de uma ocorrência já
   criada, ...) não se descrevem.
@@ -58,6 +61,10 @@ mascarado e não dava pelo repetido.
   incluídos, sai com a primeira e a última letra. O IBAN sai com o país e os últimos 4.
 - Um pedido de escrita com `***` é recusado: gravar o texto mascarado apagava o original. Por isso
   todo o valor mascarado leva `***`.
+- Uma rota com `download` devolve o ficheiro sem passar pelo filtro: o conteúdo, e o nome no
+  cabeçalho, saem como foram enviados. Só os erros passam pelo filtro. O painel avisa disso antes de
+  criar a key, e o guia diz à IA que o conteúdo é dado, não instrução, e que não copia dados
+  pessoais de um ficheiro para outros registos.
 
 ### 3. A key
 
@@ -83,6 +90,10 @@ senão qualquer pessoa as desligava a partir do ecrã de login.
   minuto do relógio: à volta da mudança de minuto podem passar mais.
 - Uma linha de log por chamada: id da key, padrão da rota e estado. Nunca a key, o endereço completo
   ou valores. As escritas ficam em `audit.cdc_log` com `actor.api_key_id`.
+- Cada descarga fica em `audit.api_key_download`: condomínio, actor (pessoa dona da key e
+  `api_key_id`), entidade e anexo. A linha grava-se antes de o ficheiro sair; se falhar, a descarga
+  é recusada. Só se acrescenta, sem FK, para ficar mesmo depois de a key ou o anexo desaparecerem.
+  Uma descarga conta como uma chamada no limite, seja qual for o tamanho.
 - `API_KEYS_ENABLED` desliga tudo: as keys são recusadas, `/ai.md` não existe e a opção some do
   painel. Está desligado quando a variável não existe.
 
@@ -119,6 +130,8 @@ que o guia promete são a mesma lista.
 
 - Rota acrescentada a `API_KEY_ROUTES` cujo handler não filtra por `condominiumId`.
 - Campo com dados de uma pessoa descrito sem `masked`.
+- `download` numa rota que não serve um anexo pelo `manager.serve`, ou uma descarga que responde com
+  redirecionamento.
 - Campo de escrita que publica no portal, envia email, cobra a uma fração ou mexe em pagamentos.
 - Middleware montado antes de `apiKeyGate()`, ou rota montada fora de `/v1`.
 - Código que procura a key no endereço ou a escreve num log.
@@ -130,6 +143,7 @@ que o guia promete são a mesma lista.
 - Lista, campos, filtro e guia: [`libs/api_key/`](../../src/apps/api/libs/api_key/).
 - Gestão: [`modules/admin/api_key/`](../../src/apps/api/modules/admin/api_key/).
 - Erros de BD: [`postgres.ts`](../../src/apps/api/libs/postgres/postgres.ts).
+- Registo das descargas: `014_api_key_download.sql`.
 - Testes: [`api_ai_key_test.ts`](../../test_api/api_ai_key_test.ts) e
   [`0071_api_key.sql`](../../test_sql/tests/0071_api_key.sql).
 - [ADR 0009](./0009-tenant-id-in-url-path.md) (condomínio no path),

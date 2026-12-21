@@ -14,6 +14,7 @@ import { loginAs, loginAsSuper } from "./_helpers/auth.ts";
 import { deleteTestUser, seedTestUser, sqlExec } from "./_helpers/db.ts";
 
 const BASE_URL = "http://localhost:3000";
+const PANEL_URL = "http://localhost:3400";
 const PASS = "admin-pass-12345";
 const MARK_B = "SEGREDO_DO_B";
 const PERSON = {
@@ -23,7 +24,7 @@ const PERSON = {
   phone: "+351 919 191 919",
   nif: "298765432",
 };
-// Com `_` em vez de espaços a máscara não apanha o nome: o nome do ficheiro não pode sair.
+// Sai tal como foi enviado: a key descarrega o ficheiro, e o nome vem com ele.
 const FILE_NAME = "Fatura_Zulmira_Quaresma.png";
 const SUPPLIER_CONTACT = "Abílio Testes Brandão";
 
@@ -417,7 +418,7 @@ describe("API key para IA", () => {
         if (field.of) compare(value, sent, field.of, `${at}.${key}`);
       }
     };
-    for (const r of API_KEY_ROUTES.filter((r) => r.method === "GET")) {
+    for (const r of API_KEY_ROUTES.filter((r) => r.method === "GET" && !r.download)) {
       const path = condo(a.cid, fill(r.path, a.ids));
       const viaKey = await call("GET", path, bearer(read.key));
       assertEquals(viaKey.status, 200, `${r.path}: ${viaKey.text}`);
@@ -430,7 +431,6 @@ describe("API key para IA", () => {
         "919191919",
         SUPPLIER_CONTACT,
         "Abilio Brandao",
-        "Zulmira_",
         a.email,
       ];
       for (const v of personal) {
@@ -443,6 +443,231 @@ describe("API key para IA", () => {
       charge.body.data.note,
       "Adiantado por Z***A T***S Q***A, NIF 2***32, z***a@e***.pt",
     );
+    // O nome do ficheiro diz à IA o que vai abrir.
+    for (
+      const list of [
+        `/charges/${a.ids.chargeId}/attachments`,
+        `/assemblies/${a.ids.assemblyId}/attachments`,
+      ]
+    ) {
+      const files = await call("GET", condo(a.cid, list), bearer(read.key));
+      assertEquals(files.body.data.map((f: { filename: string }) => f.filename), [FILE_NAME]);
+    }
+    const doc = await call("GET", condo(a.cid, `/documents/${a.ids.documentId}`), bearer(read.key));
+    assertEquals(doc.body.data.attachments.map((f: { filename: string }) => f.filename), [
+      FILE_NAME,
+    ]);
+  });
+
+  it("as keys descarregam o ficheiro inteiro, da própria API, e cada descarga fica registada", async () => {
+    // Uma ata digitalizada de 11 MB.
+    const pdf = new Uint8Array(11 * 1024 * 1024);
+    pdf.set(randomBytes(pdf.length));
+    pdf.set(new TextEncoder().encode("%PDF-1.4\n"));
+    const name = "Ata_n_1_assembleia_2009.pdf";
+    const sent = await call(
+      "POST",
+      condo(a.cid, `/documents/${a.ids.documentId}/attachments`),
+      a.session,
+      fileForm(pdf, name, "application/pdf"),
+    );
+    assert(sent.status < 300, sent.text);
+    const attachmentId = sent.body.data.id as string;
+    const path = condo(a.cid, `/documents/${a.ids.documentId}/attachments/${attachmentId}`);
+    const sha = async (bytes: Uint8Array<ArrayBuffer>) =>
+      Buffer.from(await crypto.subtle.digest("SHA-256", bytes)).toString("hex");
+    // Sem seguir redireções: um 302 para o armazenamento passava despercebido.
+    const download = async (url: string, headers: Headers) => {
+      const res = await fetch(url, { headers, redirect: "manual" });
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      return { res, bytes };
+    };
+    const logged = () =>
+      sqlExec(
+        `SELECT count(*) FROM audit.api_key_download WHERE attachment_id = '${attachmentId}'`,
+      );
+    const sameHeaders = [
+      "content-type",
+      "content-length",
+      "content-disposition",
+      "x-content-type-options",
+      "content-security-policy",
+    ];
+
+    const viaSession = await download(`${BASE_URL}${path}`, a.session);
+    assertEquals(viaSession.res.status, 200);
+    assertEquals(await logged(), "0", "a aplicação não conta como descarga por key");
+
+    for (const key of [read, write]) {
+      await resetCalls(key.id);
+      const detail = await call(
+        "GET",
+        condo(a.cid, `/documents/${a.ids.documentId}`),
+        bearer(key.key),
+      );
+      const file = detail.body.data.attachments.find((f: { id: string }) => f.id === attachmentId);
+      assertEquals([file.filename, file.mimeType, file.fileSize], [
+        name,
+        "application/pdf",
+        pdf.length,
+      ]);
+
+      const { res, bytes } = await download(`${BASE_URL}${path}`, bearer(key.key));
+      assertEquals(res.status, 200, `key ${key.id}`);
+      assertEquals(res.headers.get("location"), null);
+      assertEquals(res.headers.get("content-type"), "application/pdf");
+      assertEquals(res.headers.get("content-length"), String(file.fileSize));
+      assertEquals(res.headers.get("content-disposition"), `inline; filename="${name}"`);
+      assertEquals(bytes.length, file.fileSize);
+      assertEquals(await sha(bytes), await sha(pdf));
+      // O mesmo serviço da aplicação: os mesmos cabeçalhos e os mesmos bytes.
+      for (const h of sameHeaders) {
+        assertEquals(res.headers.get(h), viaSession.res.headers.get(h), h);
+      }
+      assertEquals(await sha(viaSession.bytes), await sha(pdf));
+    }
+
+    const rows = JSON.parse(
+      await sqlExec(`SELECT json_agg(r ORDER BY id)::text FROM (
+      SELECT id, condominium_id, entity_type, entity_id, attachment_id,
+             actor->>'user_id' AS user_id, actor->>'api_key_id' AS api_key_id,
+             created_at > now() - interval '5 minutes' AS recent
+        FROM audit.api_key_download WHERE attachment_id = '${attachmentId}') r`),
+    );
+    assertEquals(
+      rows.map((r: Record<string, unknown>) => ({ ...r, id: undefined })),
+      [read, write].map((key) => ({
+        id: undefined,
+        condominium_id: a.cid,
+        entity_type: "document",
+        entity_id: a.ids.documentId,
+        attachment_id: attachmentId,
+        user_id: a.userId,
+        api_key_id: key.id,
+        recent: true,
+      })),
+    );
+
+    // Assembleias e despesas: a mesma descarga, registada com a entidade certa.
+    for (
+      const [entity, parent] of [
+        ["assembly", `/assemblies/${a.ids.assemblyId}`],
+        ["charge", `/charges/${a.ids.chargeId}`],
+      ]
+    ) {
+      const [file] = (await call("GET", condo(a.cid, `${parent}/attachments`), bearer(read.key)))
+        .body.data;
+      const url = `${BASE_URL}${condo(a.cid, `${parent}/attachments/${file.id}`)}`;
+      const viaKey = await download(url, bearer(read.key));
+      const viaApp = await download(url, a.session);
+      assertEquals(viaKey.res.status, 200, entity);
+      assertEquals(viaKey.res.headers.get("content-type"), file.mimeType);
+      assertEquals(viaKey.bytes.length, file.fileSize);
+      assertEquals(await sha(viaKey.bytes), await sha(viaApp.bytes));
+      assertEquals(
+        await sqlExec(`SELECT entity_type || ' ' || entity_id FROM audit.api_key_download
+          WHERE attachment_id = '${file.id}'`),
+        `${entity} ${parent.split("/")[2]}`,
+      );
+    }
+
+    // Ficheiro de outro condomínio, ou de outro registo do mesmo: 404 como um que não existe.
+    await resetCalls(read.id);
+    const [otherFile] = (await call(
+      "GET",
+      condo(b.cid, `/documents/${b.ids.documentId}`),
+      b.session,
+    )).body.data.attachments;
+    const [assemblyFile] = (await call(
+      "GET",
+      condo(a.cid, `/assemblies/${a.ids.assemblyId}/attachments`),
+      bearer(read.key),
+    )).body.data;
+    const unknown = await call(
+      "GET",
+      condo(a.cid, `/documents/${a.ids.documentId}/attachments/nao_existe`),
+      bearer(read.key),
+    );
+    assertEquals([unknown.status, unknown.body.error.code], [404, "NOT_FOUND"]);
+    for (const wrong of [otherFile.id, assemblyFile.id]) {
+      const r = await call(
+        "GET",
+        condo(a.cid, `/documents/${a.ids.documentId}/attachments/${wrong}`),
+        bearer(read.key),
+      );
+      assertEquals(r.text, unknown.text);
+    }
+    const otherCondo = await call(
+      "GET",
+      condo(b.cid, `/documents/${b.ids.documentId}/attachments/${otherFile.id}`),
+      bearer(read.key),
+    );
+    assertEquals([otherCondo.status, otherCondo.body.error.code], [404, "NOT_FOUND"]);
+    assertEquals(
+      await sqlExec(`SELECT count(*) FROM audit.api_key_download
+        WHERE attachment_id IN ('${otherFile.id}', 'nao_existe')`),
+      "0",
+      "uma descarga recusada não fica registada",
+    );
+
+    // A aplicação web descarrega como antes, pelo painel.
+    const panel = await fetch(`${PANEL_URL}/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ identifier: a.email, password: PASS }).toString(),
+      redirect: "manual",
+    });
+    await panel.body?.cancel();
+    const cookie = (panel.headers.get("set-cookie") ?? "").match(/token=([^;]+)/)![1];
+    const viaPanel = await download(
+      `${PANEL_URL}/admin/c/${a.cid}/documents/${a.ids.documentId}/attachments/${attachmentId}`,
+      { Cookie: `token=${cookie}` },
+    );
+    assertEquals(viaPanel.res.status, 200);
+    for (const h of ["content-type", "content-length", "content-disposition"]) {
+      assertEquals(viaPanel.res.headers.get(h), viaSession.res.headers.get(h), h);
+    }
+    assertEquals(await sha(viaPanel.bytes), await sha(pdf));
+    assertEquals(await logged(), "2");
+
+    const removed = await call("DELETE", path, a.session);
+    assert(removed.status < 300, removed.text);
+  });
+
+  it("um ficheiro de 25 MB chega inteiro, numa só chamada", async () => {
+    const pdf = new Uint8Array(25 * 1024 * 1024);
+    pdf.set(randomBytes(pdf.length));
+    pdf.set(new TextEncoder().encode("%PDF-1.4\n"));
+    // A aplicação aceita até 20 MB: o ficheiro entra por uma API com o limite mais alto, a
+    // guardar onde a API dos testes lê.
+    const bucket = (await docker("exec", "mague-api", "printenv", "S3_BUCKET")).trim();
+    let attachmentId = "";
+    await withApi(3974, { UPLOAD_MAX_MB: "30", S3_BUCKET: bucket }, async (url) => {
+      const sent = await call(
+        "POST",
+        condo(a.cid, `/documents/${a.ids.documentId}/attachments`),
+        a.session,
+        fileForm(pdf, "Ata grande.pdf", "application/pdf"),
+        url,
+      );
+      assert(sent.status < 300, sent.text);
+      attachmentId = sent.body.data.id;
+    });
+    const path = condo(a.cid, `/documents/${a.ids.documentId}/attachments/${attachmentId}`);
+    await resetCalls(read.id);
+    const started = Date.now();
+    const res = await fetch(`${BASE_URL}${path}`, {
+      headers: bearer(read.key),
+      redirect: "manual",
+    });
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    assertEquals(res.status, 200);
+    assertEquals(res.headers.get("content-length"), String(pdf.length));
+    assertEquals(bytes.length, pdf.length);
+    assertEquals(Buffer.compare(Buffer.from(bytes), Buffer.from(pdf)), 0);
+    assert(Date.now() - started < 30_000, `${Date.now() - started} ms`);
+    const removed = await call("DELETE", path, a.session);
+    assert(removed.status < 300, removed.text);
   });
 
   // A máscara protege o que vai para a empresa da IA; quem entra no painel vê tudo.
@@ -771,7 +996,7 @@ describe("API key para IA", () => {
     assertEquals(sent.body.data.mimeType, "image/jpeg");
     assert(sent.body.data.fileSize < photo.length, "a foto não foi reduzida");
 
-    // Quem administra abre a foto no painel; a key não.
+    // Quem administra abre a foto no painel, e a key também: é a mesma descarga.
     const url = `${BASE_URL}${path}/${sent.body.data.id}`;
     const saved = await fetch(url, { headers: a.session });
     const bytes = new Uint8Array(await saved.arrayBuffer());
@@ -781,7 +1006,9 @@ describe("API key para IA", () => {
       0xD8,
     ]);
     assertStringIncludes(saved.headers.get("content-disposition")!, "Fatura_Zulmira_Quaresma.jpg");
-    assertEquals((await call("GET", `${path}/${sent.body.data.id}`, key)).status, 403);
+    const viaKey = await fetch(url, { headers: key, redirect: "manual" });
+    assertEquals(viaKey.status, 200);
+    assertEquals(new Uint8Array(await viaKey.arrayBuffer()), bytes);
   });
 
   it("um fornecedor novo: o NIF fica gravado e não volta a sair; um NIF repetido devolve o que existe", async () => {

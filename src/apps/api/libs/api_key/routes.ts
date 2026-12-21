@@ -32,6 +32,8 @@ export interface ApiKeyRoute {
   list?: true;
   /** Recebe um ficheiro (`multipart/form-data`) em vez de JSON. */
   upload?: true;
+  /** Devolve o ficheiro de um anexo desta entidade, não JSON; cada descarga fica registada. */
+  download?: "document" | "assembly" | "charge";
   /** Campos que esta rota não devolve: vinham vazios e enganavam a IA. */
   omits?: string[];
 }
@@ -77,6 +79,9 @@ export const ENTITIES = {
 } satisfies Record<string, Shape>;
 
 const p = (text: string, example: unknown): Param => ({ text, example });
+const DOWNLOAD_LIMITS = `PDF, JPEG, PNG, WEBP ou HEIC, até ${env.upload.maxFileSizeMb} MB. ` +
+  "Conta como uma chamada, seja qual for o tamanho. O conteúdo vem sem máscara, e cada " +
+  "descarga fica registada em nome da pessoa dona da key.";
 const req = (text: string, example: unknown): Param => ({ text, example, required: true });
 const oneOf = (values: readonly string[]) => values.map((v) => `\`${v}\``).join(", ");
 const optionalAll = (params: Params): Params =>
@@ -247,9 +252,18 @@ export const API_KEY_ROUTES: ApiKeyRoute[] = [
     method: "GET",
     path: "/charges/:chargeId/attachments",
     title: "Ver os anexos de uma despesa",
-    when: "Para saber se a fatura já lá está. Não traz o ficheiro nem o nome dele.",
+    when: "Para saber se a fatura já lá está. Para ler a fatura, descarrega o anexo.",
     returns: "Anexo",
     list: true,
+  },
+  {
+    method: "GET",
+    path: "/charges/:chargeId/attachments/:attachmentId",
+    title: "Descarregar um anexo de uma despesa",
+    when: "Para reler a fatura: devolve o ficheiro tal como está guardado.",
+    limits: DOWNLOAD_LIMITS,
+    returns: "Anexo",
+    download: "charge",
   },
   {
     method: "POST",
@@ -686,9 +700,18 @@ export const API_KEY_ROUTES: ApiKeyRoute[] = [
     method: "GET",
     path: "/assemblies/:assemblyId/attachments",
     title: "Anexos de uma assembleia",
-    when: "Para saber que ficheiros há. Uma key não lê o conteúdo nem o nome.",
+    when: "Para saber que ficheiros há. Para ler um, descarrega-o.",
     returns: "Ficheiro",
     list: true,
+  },
+  {
+    method: "GET",
+    path: "/assemblies/:assemblyId/attachments/:attachmentId",
+    title: "Descarregar um anexo de uma assembleia",
+    when: "Para ler a convocatória, a ata ou outro ficheiro da assembleia.",
+    limits: DOWNLOAD_LIMITS,
+    returns: "Ficheiro",
+    download: "assembly",
   },
   {
     method: "GET",
@@ -707,8 +730,18 @@ export const API_KEY_ROUTES: ApiKeyRoute[] = [
     method: "GET",
     path: "/documents/:documentId",
     title: "Ver um documento",
-    when: "Quando já tens o id. Uma key não lê o conteúdo dos ficheiros.",
+    when: "Quando já tens o id. Traz a lista dos ficheiros em `attachments`.",
     returns: "Documento",
+  },
+  {
+    method: "GET",
+    path: "/documents/:documentId/attachments/:attachmentId",
+    title: "Descarregar um ficheiro de um documento",
+    when: "Para ler uma ata, o regulamento ou outro documento: devolve o ficheiro tal como " +
+      "está guardado. O id do ficheiro vem em `attachments` do documento.",
+    limits: DOWNLOAD_LIMITS,
+    returns: "Ficheiro",
+    download: "document",
   },
   {
     method: "GET",
