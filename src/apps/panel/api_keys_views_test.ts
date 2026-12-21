@@ -24,10 +24,12 @@ const row = (id: string, status: string) => ({
   createdAt: "2026-10-01T00:00:00Z",
 });
 
-Deno.test("keys: quem cria é avisado, antes, de que a IA lê textos livres", async () => {
+Deno.test("keys: quem cria é avisado, antes, de que a IA lê textos livres e ficheiros", async () => {
   const html = await render("pages/api_keys/list.vto", base);
   const form = html.slice(html.indexOf('id="modal_api_key"'));
   assert(form.indexOf("textos livres") < form.indexOf('name="password"'));
+  const files = form.indexOf("<strong>ficheiros</strong> (atas, faturas,");
+  assert(files >= 0 && files < form.indexOf('name="password"'));
   assertStringIncludes(form, 'action="/admin/c/c1/api-keys"');
 });
 

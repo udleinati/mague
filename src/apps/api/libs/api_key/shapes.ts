@@ -140,10 +140,12 @@ export const charge: Shape = {
   updatedAt,
 };
 
-// Sem o nome do ficheiro: costuma ter nomes de pessoas, e com `_` a máscara não os apanha.
+const filename = f("Nome do ficheiro, como foi guardado.", "Fatura_2026-03.pdf");
+
 export const attachment: Shape = {
   id,
   chargeId: f("Despesa a que pertence.", "c4Rt81MnZs"),
+  filename,
   mimeType: f("Tipo do ficheiro guardado.", "image/jpeg"),
   fileSize: f("Tamanho guardado, em bytes.", 412300),
   createdAt,
@@ -718,6 +720,7 @@ const unitIdField = f("Fração.", "k3J9xQ2mZa");
 const occupantIdField = f("Pessoa (ocupante).", "o3Fk82LmQa");
 const fileRef: Shape = {
   id,
+  filename,
   mimeType: f("Tipo do ficheiro.", "application/pdf"),
   fileSize: f("Tamanho, em bytes.", 412300),
   createdAt,
@@ -911,7 +914,7 @@ export const document: Shape = {
   publishedAt: f("Data do documento.", null),
   createdAt,
   updatedAt,
-  attachments: list("Ficheiros, sem o nome nem o conteúdo.", fileRef),
+  attachments: list("Ficheiros do documento. Para ler um, descarrega-o pelo `id`.", fileRef),
 };
 
 export const overdueUnits: Shape = {

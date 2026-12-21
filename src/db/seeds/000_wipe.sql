@@ -23,6 +23,7 @@ DELETE FROM core.quota_generation_run;
 DELETE FROM core.invite_token;
 DELETE FROM audit.cdc_log;
 DELETE FROM audit.email_log;
+DELETE FROM audit.api_key_download;
 
 -- 2. Tabelas que dependem de assembly/budget/condominium mas já não têm filhos
 DELETE FROM finance.settlement;
