@@ -394,29 +394,26 @@
     <div class="flex items-center justify-between mb-4">
       <div>
         <div class="text-sm font-semibold">Próximas inspeções</div>
-        <div class="text-xs text-base-content/60 mt-0.5">Próxima data prevista por linha</div>
+        <div class="text-xs text-base-content/60 mt-0.5">Validade da inspeção atual de cada item</div>
       </div>
       <a href="/admin/c/{{ currentCondominiumId }}/inspections" class="text-xs text-primary hover:underline">ver todas →</a>
     </div>
     {{ if upcomingInspections.length === 0 }}
       <div class="text-sm text-base-content/50 py-4 text-center">
-        Sem inspeções ativas no condomínio.
-        <a href="/admin/c/{{ currentCondominiumId }}/inspections/new" class="link link-primary text-xs ml-1">adicionar →</a>
+        Sem itens de inspeção ativos no condomínio.
+        <a href="/admin/c/{{ currentCondominiumId }}/inspections" class="link link-primary text-xs ml-1">adicionar →</a>
       </div>
     {{ else }}
       <ul class="divide-y divide-base-200/60 -mx-2">
         {{ for ins of upcomingInspections }}
           <li class="px-2 py-2.5 flex items-center justify-between gap-3 hover:bg-base-200/30 rounded">
             <a href="/admin/c/{{ currentCondominiumId }}/inspections/{{ ins.id }}" class="flex-1 min-w-0 no-underline">
-              <div class="text-sm font-medium text-base-content">
-                <span class="text-[10px] uppercase tracking-wider text-base-content/50 font-semibold mr-2">
-                  {{ ins.categoryLabel }}
-                </span>
-                {{ ins.description }}
-              </div>
+              <div class="text-sm font-medium text-base-content">{{ ins.name }}</div>
               <div class="text-xs text-base-content/50 mt-0.5 tabular-nums">
-                Próxima: <strong class="text-base-content/70">{{ ins.validUntil |> formatDate }}</strong>
-                · {{ ins.relativeWhen }}
+                {{ if ins.validUntil }}
+                  Válida até <strong class="text-base-content/70">{{ ins.validUntil |> formatDate }}</strong> ·
+                {{ /if }}
+                {{ ins.relativeWhen }}
               </div>
             </a>
             <div class="shrink-0">
@@ -424,9 +421,13 @@
                 <span class="inline-flex items-center gap-1.5 text-xs font-medium text-error">
                   <span class="inline-block w-1.5 h-1.5 rounded-full bg-error"></span>Vencida
                 </span>
+              {{ else if ins.status === "missing" }}
+                <span class="inline-flex items-center gap-1.5 text-xs font-medium text-error">
+                  <span class="inline-block w-1.5 h-1.5 rounded-full bg-error"></span>Sem inspeção
+                </span>
               {{ else if ins.status === "due_soon" }}
                 <span class="inline-flex items-center gap-1.5 text-xs font-medium text-warning">
-                  <span class="inline-block w-1.5 h-1.5 rounded-full bg-warning"></span>A vencer
+                  <span class="inline-block w-1.5 h-1.5 rounded-full bg-warning"></span>A renovar
                 </span>
               {{ else }}
                 <span class="inline-flex items-center gap-1.5 text-xs text-base-content/50">

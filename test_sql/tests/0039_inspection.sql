@@ -1,138 +1,112 @@
 -- 0039_inspection.sql
 --
--- Valida estrutura básica do módulo de inspeções:
---   • Constraint de category (apenas valores válidos da lista)
---   • Constraint de notify_days_before (0..365)
---   • INSERT com defaults razoáveis (notify_days_before = 30)
---   • last_done_date NULLable, valid_until NOT NULL
---   • Soft-delete preserva row e exclui dos índices
---   • Audit captura INSERT/UPDATE em inspection automaticamente
+-- Item de inspeção (o que se inspeciona) e inspeções feitas:
+--   • Defaults do item (aviso 30 dias, ativo) e limites de periodicidade/aviso
+--   • valid_until calculado pela BD a partir da data e da validade em meses
+--   • Inspeção sem item ou sem data é recusada; código I + base-36 atribuído
+--   • Tenant guard: inspeção não aponta para item de outro condomínio
+--   • Audit capta escritas no item
 
 BEGIN;
-SELECT plan(12);
+SELECT plan(13);
 
 -- ═══ Setup ════════════════════════════════════════════════════════════════════
-INSERT INTO core.condominium (id, name) VALUES ('cd_insp', 'Inspection Test');
+INSERT INTO core.condominium (id, name) VALUES ('cd_insp', 'Inspection Test'), ('cd_other', 'Outro');
+INSERT INTO core.inspection_item (id, condominium_id, name, validity_months, created_by)
+VALUES ('it_t1', 'cd_insp', 'Extintores', 12, '{"user_id":"usr_test"}'::jsonb),
+       ('it_other', 'cd_other', 'Elevador', 24, '{}'::jsonb);
 
--- ═══ Test 1: INSERT mínimo aplica default notify_days_before=30 ═══════════════
-INSERT INTO core.inspection (id, condominium_id, category, description, valid_until, created_by)
-VALUES ('insp_t1', 'cd_insp', 'fire_extinguisher', 'Extintores prédio',
-        '2099-12-31', '{"id":"usr_test","email":"u@x.pt"}'::jsonb);
-
+-- ═══ Item: defaults e limites ═════════════════════════════════════════════════
 SELECT is(
-  (SELECT notify_days_before FROM core.inspection WHERE id='insp_t1'),
+  (SELECT notify_days_before FROM core.inspection_item WHERE id = 'it_t1'),
   30,
-  'INSERT mínimo: notify_days_before default = 30'
+  'item: aviso por omissão de 30 dias'
 );
+SELECT is(
+  (SELECT is_active FROM core.inspection_item WHERE id = 'it_t1'),
+  true,
+  'item: nasce ativo'
+);
+SELECT throws_ok(
+  $$ INSERT INTO core.inspection_item (condominium_id, name, validity_months, created_by)
+     VALUES ('cd_insp', 'X', 0, '{}'::jsonb) $$,
+  '23514', NULL,
+  'item: periodicidade de 0 meses recusada'
+);
+SELECT throws_ok(
+  $$ INSERT INTO core.inspection_item (condominium_id, name, validity_months, created_by)
+     VALUES ('cd_insp', 'X', 121, '{}'::jsonb) $$,
+  '23514', NULL,
+  'item: periodicidade acima de 10 anos recusada'
+);
+SELECT throws_ok(
+  $$ INSERT INTO core.inspection_item (condominium_id, name, validity_months, notify_days_before,
+                                       created_by)
+     VALUES ('cd_insp', 'X', 12, 366, '{}'::jsonb) $$,
+  '23514', NULL,
+  'item: aviso acima de 365 dias recusado'
+);
+
+-- ═══ Inspeção: validade calculada ═════════════════════════════════════════════
+INSERT INTO core.inspection (id, condominium_id, inspection_item_id, done_date, validity_months,
+                             created_by)
+VALUES ('insp_t1', 'cd_insp', 'it_t1', '2025-12-23', 12, '{}'::jsonb),
+       ('insp_leap', 'cd_insp', 'it_t1', '2024-02-29', 12, '{}'::jsonb);
 
 SELECT is(
-  (SELECT last_done_date FROM core.inspection WHERE id='insp_t1'),
-  NULL::date,
-  'last_done_date é NULL por defeito (obrigação ainda não cumprida)'
+  (SELECT valid_until FROM core.inspection WHERE id = 'insp_t1'),
+  '2026-12-23'::date,
+  'valid_until = data da inspeção + validade em meses'
 );
-
--- ═══ Test 2: category check bloqueia valores fora da lista ═══════════════════
-SAVEPOINT bad_cat;
-SELECT throws_ok(
-  $$ INSERT INTO core.inspection (condominium_id, category, description, valid_until, created_by)
-     VALUES ('cd_insp', 'bogus_cat', 'X', '2099-01-01', '{"id":"u"}'::jsonb) $$,
-  '23514',
-  NULL,
-  'CHECK category bloqueia "bogus_cat"'
-);
-ROLLBACK TO SAVEPOINT bad_cat;
-
--- ═══ Test 3: notify_days_before fora de [0..365] bloqueia ═════════════════════
-SAVEPOINT bad_notify_neg;
-SELECT throws_ok(
-  $$ INSERT INTO core.inspection (condominium_id, category, description, valid_until,
-                                    notify_days_before, created_by)
-     VALUES ('cd_insp', 'gas', 'X', '2099-01-01', -1, '{"id":"u"}'::jsonb) $$,
-  '23514',
-  NULL,
-  'CHECK notify_days_before bloqueia negativos'
-);
-ROLLBACK TO SAVEPOINT bad_notify_neg;
-
-SAVEPOINT bad_notify_high;
-SELECT throws_ok(
-  $$ INSERT INTO core.inspection (condominium_id, category, description, valid_until,
-                                    notify_days_before, created_by)
-     VALUES ('cd_insp', 'gas', 'X', '2099-01-01', 366, '{"id":"u"}'::jsonb) $$,
-  '23514',
-  NULL,
-  'CHECK notify_days_before bloqueia > 365'
-);
-ROLLBACK TO SAVEPOINT bad_notify_high;
-
--- ═══ Test 4: valid_until NOT NULL ═════════════════════════════════════════════
-SAVEPOINT no_valid;
-SELECT throws_ok(
-  $$ INSERT INTO core.inspection (condominium_id, category, description, created_by)
-     VALUES ('cd_insp', 'gas', 'X', '{"id":"u"}'::jsonb) $$,
-  '23502',
-  NULL,
-  'NOT NULL valid_until rejeita INSERT sem data'
-);
-ROLLBACK TO SAVEPOINT no_valid;
-
--- ═══ Test 5: UPDATE actualiza in-place (modelo "obrigação periódica") ═════════
-UPDATE core.inspection
-   SET last_done_date = '2026-04-15',
-       valid_until = '2027-04-15',
-       notify_days_before = 60,
-       updated_by = '{"id":"usr_test"}'::jsonb,
-       updated_at = now()
- WHERE id = 'insp_t1';
-
 SELECT is(
-  (SELECT last_done_date FROM core.inspection WHERE id='insp_t1'),
-  '2026-04-15'::date,
-  'UPDATE: last_done_date persistido'
+  (SELECT valid_until FROM core.inspection WHERE id = 'insp_leap'),
+  '2025-02-28'::date,
+  'valid_until a partir de 29/02 cai no último dia de fevereiro'
 );
 
+UPDATE core.inspection SET validity_months = 24 WHERE id = 'insp_t1';
 SELECT is(
-  (SELECT notify_days_before FROM core.inspection WHERE id='insp_t1'),
-  60,
-  'UPDATE: notify_days_before persistido'
+  (SELECT valid_until FROM core.inspection WHERE id = 'insp_t1'),
+  '2027-12-23'::date,
+  'mudar a validade recalcula valid_until'
 );
 
--- ═══ Test 6: audit captou INSERT + UPDATE ═════════════════════════════════════
-SELECT cmp_ok(
-  (SELECT count(*)::int FROM audit.cdc_log
-     WHERE table_schema='core' AND table_name='inspection' AND row_id='insp_t1'),
-  '>=',
-  2,
-  'audit.cdc_log capturou INSERT + UPDATE'
+SELECT throws_ok(
+  $$ UPDATE core.inspection SET valid_until = '2099-01-01' WHERE id = 'insp_t1' $$,
+  '428C9', NULL,
+  'valid_until não se escreve à mão'
 );
 
+SELECT matches(
+  (SELECT code FROM core.inspection WHERE id = 'insp_t1'),
+  '^I[0-9A-Z]{3,}$',
+  'inspeção recebe código I + base-36'
+);
+
+-- ═══ Inspeção: obrigatórios e tenant guard ════════════════════════════════════
+SELECT throws_ok(
+  $$ INSERT INTO core.inspection (condominium_id, done_date, validity_months, created_by)
+     VALUES ('cd_insp', '2026-01-01', 12, '{}'::jsonb) $$,
+  '23502', NULL,
+  'inspeção sem item recusada'
+);
+SELECT throws_ok(
+  $$ INSERT INTO core.inspection (condominium_id, inspection_item_id, done_date, validity_months,
+                                  created_by)
+     VALUES ('cd_insp', 'it_other', '2026-01-01', 12, '{}'::jsonb) $$,
+  '23514', NULL,
+  'inspeção não aponta para item de outro condomínio'
+);
+
+-- ═══ Audit ════════════════════════════════════════════════════════════════════
+UPDATE core.inspection_item SET name = 'Extintores (Bloco 2)', updated_by = '{}'::jsonb
+ WHERE id = 'it_t1';
 SELECT is(
-  (SELECT diff->'after'->>'valid_until' FROM audit.cdc_log
-     WHERE table_name='inspection' AND row_id='insp_t1' AND action='update'
+  (SELECT diff->'after'->>'name' FROM audit.cdc_log
+     WHERE table_name = 'inspection_item' AND row_id = 'it_t1' AND action = 'update'
      ORDER BY id DESC LIMIT 1),
-  '2027-04-15',
-  'diff.after.valid_until reflete renovação'
-);
-
--- ═══ Test 7: soft delete preserva row, exclui do index parcial ════════════════
-UPDATE core.inspection
-   SET deleted_at = now(),
-       deleted_by = '{"id":"usr_test"}'::jsonb
- WHERE id = 'insp_t1';
-
-SELECT cmp_ok(
-  (SELECT count(*)::int FROM core.inspection WHERE id='insp_t1'),
-  '=',
-  1,
-  'soft delete: row continua na tabela'
-);
-
--- Index parcial WHERE deleted_at IS NULL → query "ativos" não devolve.
-SELECT is(
-  (SELECT count(*)::int FROM core.inspection
-     WHERE condominium_id='cd_insp' AND deleted_at IS NULL),
-  0,
-  'soft delete: query com deleted_at IS NULL não devolve a row'
+  'Extintores (Bloco 2)',
+  'audit.cdc_log capta a alteração do item'
 );
 
 SELECT * FROM finish();

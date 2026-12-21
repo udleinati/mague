@@ -1,178 +1,208 @@
-// Controller do módulo de inspeções (admin). Wrapper fino sobre o Client.
+// Controller de itens de inspeção e das suas inspeções (admin). Wrapper fino sobre o Client.
 
 import { render } from "$panel/render.ts";
-import { type Inspection } from "$shared/client/mod.ts";
-import { parseFormString } from "$panel/libs/form_parsing.ts";
+import type { InspectionItem, InspectionItemStatus } from "$shared/client/mod.ts";
+import { parseFormInt, parseFormString } from "$panel/libs/form_parsing.ts";
 import { proxyDownload } from "$panel/libs/download_proxy.ts";
 import { listAccessibleCondominiums } from "./auth.ts";
 import { client } from "$panel/client.ts";
+import { extractApiErrorMessage } from "../routes/_form_error.ts";
 
-const CATEGORY_LABELS: Record<string, string> = {
-  fire_extinguisher: "Extintores",
-  fire_detection: "Detecção de incêndio",
-  elevator: "Elevador",
-  gas: "Gás",
-  electricity: "Instalação elétrica",
-  lightning_rod: "Pára-raios",
-  hvac: "AVAC",
-  pool: "Piscina",
-  antenna: "Antena",
-  other: "Outros",
+const STATUS_BADGE: Record<InspectionItemStatus, { label: string; tone: string }> = {
+  ok: { label: "Em ordem", tone: "success" },
+  due_soon: { label: "A renovar", tone: "warning" },
+  expired: { label: "Vencida", tone: "error" },
+  missing: { label: "Sem inspeção", tone: "error" },
+  inactive: { label: "Desativado", tone: "muted" },
 };
 
-function summarize(rows: Inspection[]) {
-  const summary = { ok: 0, due_soon: 0, expired: 0, inactive: 0 };
-  for (const r of rows) {
-    if (r.status === "ok") summary.ok++;
-    else if (r.status === "due_soon") summary.due_soon++;
-    else if (r.status === "expired") summary.expired++;
-    else if (r.status === "inactive") summary.inactive++;
-  }
+// Mais urgente primeiro na listagem.
+const STATUS_RANK: Record<InspectionItemStatus, number> = {
+  expired: 0,
+  missing: 1,
+  due_soon: 2,
+  ok: 3,
+  inactive: 4,
+};
+
+/** Atalhos do campo de validade, em meses. */
+const VALIDITY_PRESETS = [6, 12, 24, 36, 60];
+
+export function validityLabel(months: number): string {
+  if (months % 12 === 0) return months === 12 ? "1 ano" : `${months / 12} anos`;
+  return months === 1 ? "1 mês" : `${months} meses`;
+}
+
+/** "faltam 12 dias", "vence hoje", "venceu há 3 dias"; null sem inspeção. */
+export function daysLeftLabel(daysLeft: number | null): string | null {
+  if (daysLeft === null) return null;
+  if (daysLeft > 1) return `faltam ${daysLeft} dias`;
+  if (daysLeft === 1) return "falta 1 dia";
+  if (daysLeft === 0) return "vence hoje";
+  return daysLeft === -1 ? "venceu há 1 dia" : `venceu há ${-daysLeft} dias`;
+}
+
+function summarize(items: InspectionItem[]) {
+  const summary: Record<InspectionItemStatus, number> = {
+    ok: 0,
+    due_soon: 0,
+    expired: 0,
+    missing: 0,
+    inactive: 0,
+  };
+  for (const it of items) summary[it.status]++;
   return summary;
 }
 
-export async function listPage(flash?: { type: string; message: string }): Promise<string> {
-  const [{ data: rows }, availableCondominiums] = await Promise.all([
-    client.admin.listInspections(),
+export function sortByUrgency(items: InspectionItem[]): InspectionItem[] {
+  return [...items].sort((a, b) =>
+    STATUS_RANK[a.status] - STATUS_RANK[b.status] ||
+    (a.current?.validUntil ?? "").localeCompare(b.current?.validUntil ?? "") ||
+    a.name.localeCompare(b.name, "pt")
+  );
+}
+
+export const viewHelpers = {
+  statusBadge: STATUS_BADGE,
+  validityLabel,
+  daysLeftLabel,
+  validityPresets: VALIDITY_PRESETS,
+};
+
+export async function listPage(): Promise<string> {
+  const [{ data: items }, availableCondominiums] = await Promise.all([
+    client.admin.listInspectionItems(),
     listAccessibleCondominiums(),
   ]);
-
   return await render("pages/inspection/list.vto", {
     title: "Inspeções",
     section: "inspection",
     availableCondominiums,
-    inspections: rows,
-    summary: summarize(rows),
-    categoryLabels: CATEGORY_LABELS,
-    flash,
+    items: sortByUrgency(items),
+    summary: summarize(items),
+    ...viewHelpers,
   });
 }
 
-export async function newPage(
-  values: Record<string, string> = {},
-  flash?: { type: string; message: string },
-) {
-  const [availableCondominiums, { data: suppliers }] = await Promise.all([
-    listAccessibleCondominiums(),
-    client.admin.listSuppliers().catch(() => ({ data: [] })),
-  ]);
-  return await render("pages/inspection/new.vto", {
-    title: "Nova inspeção",
-    section: "inspection",
-    availableCondominiums,
-    categoryLabels: CATEGORY_LABELS,
-    suppliers,
-    values,
-    flash,
-  });
-}
-
-export async function showPage(inspectionId: string, flash?: { type: string; message: string }) {
-  const [{ data: inspection }, availableCondominiums, { data: suppliers }] = await Promise.all([
-    client.admin.getInspection(inspectionId),
+export async function showPage(itemId: string): Promise<string> {
+  const [{ data: item }, availableCondominiums, { data: suppliers }] = await Promise.all([
+    client.admin.getInspectionItem(itemId),
     listAccessibleCondominiums(),
     client.admin.listSuppliers().catch(() => ({ data: [] })),
   ]);
   return await render("pages/inspection/show.vto", {
-    title: `Inspeção: ${inspection.description}`,
+    title: `Inspeções: ${item.name}`,
     section: "inspection",
     availableCondominiums,
-    inspection,
-    categoryLabels: CATEGORY_LABELS,
+    item,
     suppliers,
-    flash,
+    today: new Date().toISOString().slice(0, 10),
+    ...viewHelpers,
   });
 }
 
-function strOrNull(v: string | File | undefined): string | null {
-  if (v === undefined) return null;
-  const s = String(v).trim();
-  return s === "" ? null : s;
-}
+// ─── Item ────────────────────────────────────────────────────────────────
 
-function intOrUndefined(v: string | File | undefined): number | undefined {
-  if (v === undefined) return undefined;
-  const s = String(v).trim();
-  if (s === "") return undefined;
-  const n = parseInt(s, 10);
-  return Number.isFinite(n) ? n : undefined;
-}
-
-export async function createInspection(
-  form: Record<string, string | File>,
-): Promise<{ id: string }> {
-  const category = parseFormString(form, "category");
-  const description = parseFormString(form, "description");
-  const validUntil = parseFormString(form, "validUntil");
-  if (!category) throw new Error("Categoria é obrigatória.");
-  if (!description) throw new Error("Descrição é obrigatória.");
-  if (!validUntil) throw new Error("Data de validade é obrigatória.");
-
-  const body: Parameters<typeof client.admin.createInspection>[0] = {
-    category,
-    description,
-    validUntil,
-    lastDoneDate: strOrNull(form.lastDoneDate),
-    notes: strOrNull(form.notes),
-    supplierId: strOrNull(form.supplierId),
+function itemBody(form: Record<string, string | File>) {
+  const name = parseFormString(form, "name");
+  const validityMonths = parseFormInt(form, "validityMonths");
+  if (!name) throw new Error("O nome é obrigatório.");
+  if (validityMonths < 1) throw new Error("A periodicidade é obrigatória.");
+  return {
+    name,
+    validityMonths,
+    notifyDaysBefore: parseFormInt(form, "notifyDaysBefore", { default: 30 }),
+    notes: parseFormString(form, "notes", { emptyAsNull: true }),
   };
-  const days = intOrUndefined(form.notifyDaysBefore);
-  if (days !== undefined) body.notifyDaysBefore = days;
-
-  const r = await client.admin.createInspection(body);
-  return { id: r.data.id };
 }
 
-export async function updateInspection(
-  inspectionId: string,
-  form: Record<string, string | File>,
-): Promise<void> {
-  const patch: Record<string, unknown> = {};
-  if (form.category !== undefined) patch.category = parseFormString(form, "category");
-  if (form.description !== undefined) patch.description = parseFormString(form, "description");
-  if (form.validUntil !== undefined) patch.validUntil = parseFormString(form, "validUntil");
-  if (form.lastDoneDate !== undefined) patch.lastDoneDate = strOrNull(form.lastDoneDate);
-  if (form.notifyDaysBefore !== undefined) {
-    const n = intOrUndefined(form.notifyDaysBefore);
-    if (n !== undefined) patch.notifyDaysBefore = n;
+export async function createItem(form: Record<string, string | File>): Promise<{ id: string }> {
+  const { data } = await client.admin.createInspectionItem(itemBody(form));
+  return { id: data.id };
+}
+
+export async function updateItem(itemId: string, form: Record<string, string | File>) {
+  await client.admin.updateInspectionItem(itemId, itemBody(form));
+}
+
+export async function deleteItem(itemId: string): Promise<void> {
+  await client.admin.deleteInspectionItem(itemId);
+}
+
+export async function activateItem(itemId: string): Promise<void> {
+  await client.admin.activateInspectionItem(itemId);
+}
+
+export async function deactivateItem(itemId: string): Promise<void> {
+  await client.admin.deactivateInspectionItem(itemId);
+}
+
+// ─── Inspeção ────────────────────────────────────────────────────────────
+
+function inspectionBody(form: Record<string, string | File>) {
+  const doneDate = parseFormString(form, "doneDate");
+  if (!doneDate) throw new Error("A data da inspeção é obrigatória.");
+  const validityMonths = parseFormInt(form, "validityMonths");
+  return {
+    doneDate,
+    // Vazio: a API usa a periodicidade do item.
+    ...(validityMonths > 0 ? { validityMonths } : {}),
+    supplierId: parseFormString(form, "supplierId", { emptyAsNull: true }),
+    notes: parseFormString(form, "notes", { emptyAsNull: true }),
+  };
+}
+
+async function uploadAll(itemId: string, inspectionId: string, files: File[]): Promise<void> {
+  for (const file of files) {
+    try {
+      await client.admin.addInspectionAttachment(
+        itemId,
+        inspectionId,
+        new Uint8Array(await file.arrayBuffer()),
+        file.name || "anexo",
+        file.type || undefined,
+      );
+    } catch (err) {
+      const msg = extractApiErrorMessage(err, "erro desconhecido");
+      throw new Error(`A inspeção ficou guardada, mas o anexo ${file.name} falhou: ${msg}`);
+    }
   }
-  if (form.notes !== undefined) patch.notes = strOrNull(form.notes);
-  if (form.supplierId !== undefined) patch.supplierId = strOrNull(form.supplierId);
-  await client.admin.updateInspection(inspectionId, patch);
 }
 
-export async function deleteInspection(inspectionId: string): Promise<void> {
-  await client.admin.deleteInspection(inspectionId);
+/** Cria (sem `inspectionId`) ou altera uma inspeção e carrega os ficheiros escolhidos. */
+export async function saveInspection(
+  itemId: string,
+  inspectionId: string | null,
+  form: Record<string, string | File>,
+  files: File[],
+): Promise<string> {
+  const body = inspectionBody(form);
+  const { data } = inspectionId
+    ? await client.admin.updateInspection(itemId, inspectionId, body)
+    : await client.admin.createInspection(itemId, body);
+  await uploadAll(itemId, data.id, files);
+  return inspectionId ? "Inspeção alterada." : "Inspeção registada.";
 }
 
-export async function activateInspection(inspectionId: string): Promise<void> {
-  await client.admin.activateInspection(inspectionId);
+export async function deleteInspection(itemId: string, inspectionId: string): Promise<void> {
+  await client.admin.deleteInspection(itemId, inspectionId);
 }
 
-export async function deactivateInspection(inspectionId: string): Promise<void> {
-  await client.admin.deactivateInspection(inspectionId);
-}
-
-export async function addAttachment(inspectionId: string, file: File): Promise<void> {
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  await client.admin.addInspectionAttachment(
-    inspectionId,
-    bytes,
-    file.name || "anexo",
-    file.type || undefined,
-  );
-}
-
-export async function deleteAttachment(inspectionId: string, attachmentId: string): Promise<void> {
-  await client.admin.deleteInspectionAttachment(inspectionId, attachmentId);
+export async function deleteAttachment(
+  itemId: string,
+  inspectionId: string,
+  attachmentId: string,
+): Promise<void> {
+  await client.admin.deleteInspectionAttachment(itemId, inspectionId, attachmentId);
 }
 
 export async function downloadAttachment(
+  itemId: string,
   inspectionId: string,
   attachmentId: string,
 ): Promise<Response> {
   const upstream = await client.admin.downloadStream(
-    `/inspections/${inspectionId}/attachments/${attachmentId}`,
+    `/inspection-items/${itemId}/inspections/${inspectionId}/attachments/${attachmentId}`,
   );
   return proxyDownload(upstream, { errorPrefix: "Erro a obter anexo" });
 }

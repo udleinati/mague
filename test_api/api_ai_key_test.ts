@@ -323,12 +323,19 @@ async function seedTenant(label: string, text: string): Promise<Tenant> {
     category: "crack",
     unitIds: [ids.unitId],
   });
-  ids.inspectionId = await post("/inspections", {
-    category: "elevator",
-    description: `Vistoria ${text}`,
-    validUntil: "2099-12-31",
-    supplierId: ids.supplierId,
+  ids.itemId = await post("/inspection-items", {
+    name: `Vistoria ${text}`,
+    validityMonths: 24,
+    notes: text,
   });
+  const inspection = await call(
+    "POST",
+    condo(cid, `/inspection-items/${ids.itemId}/inspections`),
+    session,
+    { doneDate: "2026-01-15", supplierId: ids.supplierId, notes: text },
+  );
+  assert(inspection.status < 300, inspection.text);
+  ids.inspectionId = inspection.body.data.id;
   return { cid, userId, email, session, ids };
 }
 
@@ -499,6 +506,7 @@ describe("API key para IA", () => {
       SELECT row_to_json(t)::text x FROM core.ticket t WHERE condominium_id = '${b.cid}'
       UNION ALL SELECT row_to_json(t)::text FROM core.pathology t WHERE condominium_id = '${b.cid}'
       UNION ALL SELECT row_to_json(t)::text FROM core.inspection t WHERE condominium_id = '${b.cid}'
+      UNION ALL SELECT row_to_json(t)::text FROM core.inspection_item t WHERE condominium_id = '${b.cid}'
       UNION ALL SELECT row_to_json(t)::text FROM core.budget t WHERE condominium_id = '${b.cid}'
       UNION ALL SELECT row_to_json(t)::text FROM finance.charge t WHERE condominium_id = '${b.cid}'
       UNION ALL SELECT row_to_json(t)::text FROM core.attachment t WHERE condominium_id = '${b.cid}'
@@ -548,6 +556,7 @@ describe("API key para IA", () => {
       SELECT row_to_json(t)::text x FROM core.ticket t WHERE condominium_id = '${b.cid}'
       UNION ALL SELECT row_to_json(t)::text FROM core.pathology t WHERE condominium_id = '${b.cid}'
       UNION ALL SELECT row_to_json(t)::text FROM core.inspection t WHERE condominium_id = '${b.cid}'
+      UNION ALL SELECT row_to_json(t)::text FROM core.inspection_item t WHERE condominium_id = '${b.cid}'
       UNION ALL SELECT row_to_json(t)::text FROM core.budget t WHERE condominium_id = '${b.cid}'
       UNION ALL SELECT row_to_json(t)::text FROM finance.charge t WHERE condominium_id = '${b.cid}'
       UNION ALL SELECT row_to_json(t)::text FROM core.attachment t WHERE condominium_id = '${b.cid}'
@@ -562,13 +571,14 @@ describe("API key para IA", () => {
       ["POST", "/tickets", { title: "x", category: "other", unitId: b.ids.unitId }],
       ["POST", "/pathologies", { title: "x", category: "other", unitIds: [b.ids.unitId] }],
       ["PATCH", `/pathologies/${a.ids.pathologyId}`, { unitIds: [b.ids.unitId] }],
-      ["POST", "/inspections", {
-        category: "other",
-        description: "x",
-        validUntil: "2099-01-01",
+      ["POST", `/inspection-items/${a.ids.itemId}/inspections`, {
+        doneDate: "2026-01-15",
         supplierId: b.ids.supplierId,
       }],
-      ["PATCH", `/inspections/${a.ids.inspectionId}`, { supplierId: b.ids.supplierId }],
+      ["PATCH", `/inspection-items/${a.ids.itemId}/inspections/${a.ids.inspectionId}`, {
+        supplierId: b.ids.supplierId,
+      }],
+      ["POST", `/inspection-items/${b.ids.itemId}/inspections`, { doneDate: "2026-01-15" }],
       ["POST", "/charges", { ...EXPENSE, supplierId: b.ids.supplierId }],
       ["POST", "/charges", { ...EXPENSE, accountId: b.ids.accountId }],
       ["POST", "/suppliers", { name: "x", accountId: b.ids.accountId }],
@@ -657,14 +667,18 @@ describe("API key para IA", () => {
         continue;
       }
       // A IA confia no que a escrita devolve: tem de ser o mesmo que leria a seguir.
-      const id = r.path.startsWith("/budgets") && r.path.includes("/lines")
-        ? a.ids.budgetId
-        : reply.body.data.id;
+      // Filhos (linhas de orçamento, inspeções de um item) leem-se no detalhe do pai.
+      const child = r.path.startsWith("/budgets") && r.path.includes("/lines")
+        ? { parentId: a.ids.budgetId, list: "lines" }
+        : r.path.includes("/inspections")
+        ? { parentId: a.ids.itemId, list: "inspections" }
+        : null;
+      const id = child ? child.parentId : reply.body.data.id;
       const [, resource] = r.path.split("/");
       const { data } = (await call("GET", condo(a.cid, `/${resource}/${id}`), bearer(write.key)))
         .body;
-      const read = r.path.includes("/lines")
-        ? data.lines.find((l: { id: string }) => l.id === reply.body.data.id)
+      const read = child
+        ? data[child.list].find((l: { id: string }) => l.id === reply.body.data.id)
         : data;
       for (const [key, value] of Object.entries(reply.body.data)) {
         assertEquals(value, read[key], `${r.method} ${r.path}: ${key}`);
@@ -690,13 +704,13 @@ describe("API key para IA", () => {
     });
     assertEquals(p.body.data.status, "draft");
     const text = "Vistoria criada pela IA";
-    const body = { category: "gas", description: text, validUntil: "2020-01-01" };
-    const i = await call("POST", condo(a.cid, "/inspections"), bearer(write.key), body);
+    const body = { name: text, validityMonths: 12 };
+    const i = await call("POST", condo(a.cid, "/inspection-items"), bearer(write.key), body);
     assertEquals(i.body.data.isActive, false);
-    const portal = () => call("GET", condo(a.cid, "/inspections/portal"), a.session);
+    const portal = () => call("GET", condo(a.cid, "/inspection-items/portal"), a.session);
     assert(!(await portal()).text.includes(text));
-    // Controlo: criada por uma pessoa, continua a aparecer logo.
-    await call("POST", condo(a.cid, "/inspections"), a.session, body);
+    // Controlo: criado por uma pessoa, continua a aparecer logo.
+    await call("POST", condo(a.cid, "/inspection-items"), a.session, body);
     assertStringIncludes((await portal()).text, text);
   });
 

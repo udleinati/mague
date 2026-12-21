@@ -12,7 +12,7 @@ import { listBudgets } from "$api/modules/admin/budget/list.ts";
 import { getBudget } from "$api/modules/admin/budget/retrieve.ts";
 import { getBudgetQuotaMap } from "$api/modules/admin/budget/quota_map.ts";
 import { listBankAccounts } from "$api/modules/admin/bank_account/list.ts";
-import { listPortalInspectionsHandler } from "$api/modules/admin/inspection/handlers.ts";
+import { listPortalInspectionItemsHandler } from "$api/modules/admin/inspection/handlers.ts";
 
 // Assembleias - `scope: "public"` esconde `draft` (lista) e 404 no detalhe
 // (ADR 0003); rascunho é trabalho interno do admin.
@@ -36,7 +36,6 @@ export const portalGetBudgetQuotaMap = (ctx: Context, postgres: Postgres) =>
 export const portalListBankAccounts = (ctx: Context, postgres: Postgres) =>
   listBankAccounts(ctx, postgres);
 
-// Inspeções "portal-friendly": já é uma view dedicada (descrição neutra,
-// dados específicos para o condómino). Reutiliza-se diretamente.
-export const portalListInspections = (ctx: Context, postgres: Postgres) =>
-  listPortalInspectionsHandler(ctx, postgres);
+// Itens de inspeção "portal-friendly": o handler já devolve só o que o condómino vê.
+export const portalListInspectionItems = (ctx: Context, postgres: Postgres) =>
+  listPortalInspectionItemsHandler(ctx, postgres);

@@ -1,0 +1,44 @@
+{{# Campo de validade/periodicidade em meses com atalhos (6 meses, 1, 2, 3, 5 anos).
+   Params: id, label, value (meses ou vazio), presets (meses), validityLabel (fn), hint?. #}}
+<div class="form-control" data-validity-field>
+  <label class="label py-1" for="{{ id }}"><span class="label-text text-xs font-medium">{{ label }}</span></label>
+  <div class="flex flex-wrap items-center gap-1.5">
+    {{ for m of presets }}
+      <button type="button" class="btn btn-xs btn-outline" data-validity-preset="{{ String(m) }}">{{ validityLabel(m) }}</button>
+    {{ /for }}
+    <label class="input input-sm input-bordered flex items-center gap-1.5 w-32">
+      <input type="number" id="{{ id }}" name="validityMonths" min="1" max="120" step="1"
+             class="w-14 tabular-nums" value="{{ value ?? '' }}" placeholder="outro" required>
+      <span class="text-xs text-base-content/50">meses</span>
+    </label>
+  </div>
+  {{ if hint }}<div class="text-[11px] text-base-content/50 mt-1">{{ hint }}</div>{{ /if }}
+</div>
+
+<script>
+  (function () {
+    if (window.__validityPresetsReady) return;
+    window.__validityPresetsReady = true;
+    function sync(field) {
+      var input = field.querySelector('input[name="validityMonths"]');
+      field.querySelectorAll("[data-validity-preset]").forEach(function (b) {
+        b.classList.toggle("btn-active", b.dataset.validityPreset === input.value);
+      });
+    }
+    window.syncValidityField = sync;
+    document.addEventListener("click", function (e) {
+      var btn = e.target.closest("[data-validity-preset]");
+      if (!btn) return;
+      var field = btn.closest("[data-validity-field]");
+      field.querySelector('input[name="validityMonths"]').value = btn.dataset.validityPreset;
+      sync(field);
+    });
+    document.addEventListener("input", function (e) {
+      var field = e.target.closest && e.target.closest("[data-validity-field]");
+      if (field) sync(field);
+    });
+    document.addEventListener("DOMContentLoaded", function () {
+      document.querySelectorAll("[data-validity-field]").forEach(sync);
+    });
+  })();
+</script>

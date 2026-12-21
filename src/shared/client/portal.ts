@@ -1,5 +1,11 @@
 import { type AsyncResult, HttpClient, validateResponse } from "./http.ts";
-import type { Condominium, PortalCharge, Receipt, Settlement } from "./types.ts";
+import type {
+  Condominium,
+  PortalCharge,
+  PortalInspectionItem,
+  Receipt,
+  Settlement,
+} from "./types.ts";
 
 // Cliente do portal do condómino (occupant). URLs em
 // `/v1/portal/condominiums/:cid/...`; escopo de fração via `:unitId` no PATH.
@@ -106,12 +112,12 @@ export class PortalResource {
     return validateResponse<Record<string, unknown>[]>(r);
   }
 
-  async listInspections(requestInit: RequestInit = {}): AsyncResult<Record<string, unknown>[]> {
+  async listInspectionItems(requestInit: RequestInit = {}): AsyncResult<PortalInspectionItem[]> {
     const r = await this.httpClient.get(
-      `${this.basePathFor(requestInit)}/inspections`,
+      `${this.basePathFor(requestInit)}/inspection-items`,
       requestInit,
     );
-    return validateResponse<Record<string, unknown>[]>(r);
+    return validateResponse<PortalInspectionItem[]>(r);
   }
 
   // ── Nível unidade (`unitId` é fixo no path - não escapa via query) ─────

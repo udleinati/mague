@@ -7,7 +7,12 @@ import adminRoutes from "$api/modules/admin/router.ts";
 import { budgetCreateSchema, budgetUpdateSchema } from "$api/libs/model/budget.ts";
 import { budgetLineCreateSchema, budgetLineUpdateSchema } from "$api/libs/model/budget_line.ts";
 import { chargeCreateSchema } from "$api/libs/model/charge.ts";
-import { inspectionCreateSchema, inspectionUpdateSchema } from "$api/libs/model/inspection.ts";
+import {
+  inspectionCreateSchema,
+  inspectionItemCreateSchema,
+  inspectionItemUpdateSchema,
+  inspectionUpdateSchema,
+} from "$api/libs/model/inspection.ts";
 import { pathologyCreateSchema, pathologyUpdateSchema } from "$api/libs/model/pathology.ts";
 import { ticketCreateSchema, ticketUpdateSchema } from "$api/libs/model/ticket.ts";
 import { supplierCreateSchema } from "$api/libs/model/supplier.ts";
@@ -24,8 +29,10 @@ const BODY_SCHEMAS: Record<string, ZodType> = {
   "PATCH /tickets/:ticketId": ticketUpdateSchema,
   "POST /pathologies": pathologyCreateSchema,
   "PATCH /pathologies/:pathologyId": pathologyUpdateSchema,
-  "POST /inspections": inspectionCreateSchema,
-  "PATCH /inspections/:inspectionId": inspectionUpdateSchema,
+  "POST /inspection-items": inspectionItemCreateSchema,
+  "PATCH /inspection-items/:itemId": inspectionItemUpdateSchema,
+  "POST /inspection-items/:itemId/inspections": inspectionCreateSchema,
+  "PATCH /inspection-items/:itemId/inspections/:inspectionId": inspectionUpdateSchema,
   "POST /budgets": budgetCreateSchema,
   "PATCH /budgets/:budgetId": budgetUpdateSchema,
   "POST /budgets/:budgetId/lines": budgetLineCreateSchema,

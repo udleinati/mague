@@ -60,7 +60,7 @@ import {
   portalListAssemblies,
   portalListBankAccounts,
   portalListBudgets,
-  portalListInspections,
+  portalListInspectionItems,
 } from "./wrappers.ts";
 import {
   portalListAssemblyAttachmentsHandler,
@@ -74,7 +74,7 @@ portalRoutes.use("/condominiums/:cid", requirePortalAccessToCondo());
 portalRoutes.use("/condominiums/:cid/assemblies/*", requirePortalAccessToCondo());
 portalRoutes.use("/condominiums/:cid/budgets/*", requirePortalAccessToCondo());
 portalRoutes.use("/condominiums/:cid/bank_accounts", requirePortalAccessToCondo());
-portalRoutes.use("/condominiums/:cid/inspections", requirePortalAccessToCondo());
+portalRoutes.use("/condominiums/:cid/inspection-items", requirePortalAccessToCondo());
 portalRoutes.use("/condominiums/:cid/documents", requirePortalAccessToCondo());
 portalRoutes.use("/condominiums/:cid/documents/*", requirePortalAccessToCondo());
 portalRoutes.use("/condominiums/:cid/pathologies", requirePortalAccessToCondo());
@@ -105,7 +105,10 @@ portalRoutes.get(
 
 portalRoutes.get("/condominiums/:cid/bank_accounts", (c) => portalListBankAccounts(c, postgres));
 
-portalRoutes.get("/condominiums/:cid/inspections", (c) => portalListInspections(c, postgres));
+portalRoutes.get(
+  "/condominiums/:cid/inspection-items",
+  (c) => portalListInspectionItems(c, postgres),
+);
 
 // ── Nível unidade (`:unitId` no path - middleware mais apertado) ────────
 portalRoutes.use("/condominiums/:cid/units/:unitId/*", requirePortalAccessToUnit());

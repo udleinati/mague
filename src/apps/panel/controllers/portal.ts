@@ -126,24 +126,18 @@ export async function portalDashboard() {
     )
     .sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt))[0] ?? null;
 
-  // Inspeções ativas (admin pode desactivar para esconder do portal).
-  const requiredInspectionsRes = await client.portal.listInspections().catch(() => ({ data: [] }));
+  // Itens de inspeção ativos (admin pode desativar para esconder do portal).
+  const requiredInspectionsRes = await client.portal.listInspectionItems()
+    .catch(() => ({ data: [] }));
 
   // Estado agregado do servidor (ADR 0017), a mesma regra e a mesma antecedência
   // (OCCUPANT_NOTICE_DAYS) da página de seguros do portal.
   const insuranceStatusRes = await client.portal.getInsuranceStatus(unitId)
     .catch(() => ({ data: { status: { kind: "never_submitted" as const } } }));
   const insuranceStatus = insuranceStatusRes.data.status;
-  type InspRec = {
-    id: string;
-    category: string;
-    description: string;
-    validUntil: string;
-    lastDoneDate: string | null;
-    status: string | null;
-  };
-  const requiredInspections = (requiredInspectionsRes.data as unknown as InspRec[])
-    .sort((a, b) => a.validUntil.localeCompare(b.validUntil));
+  // Sem inspeção primeiro, depois pela validade mais próxima.
+  const requiredInspections = requiredInspectionsRes.data
+    .sort((a, b) => (a.current?.validUntil ?? "").localeCompare(b.current?.validUntil ?? ""));
 
   // `me` é sempre não-nulo aqui (middleware exige sessão); fallback defende
   // contra race do logout durante render.

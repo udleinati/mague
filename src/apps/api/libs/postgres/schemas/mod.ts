@@ -32,7 +32,7 @@ import { receiptSkip } from "./receipt_skip.ts";
 import { insurancePolicy } from "./insurance_policy.ts";
 import { insuranceReminder } from "./insurance_reminder.ts";
 import { billingReminder } from "./billing_reminder.ts";
-import { inspection } from "./inspection.ts";
+import { inspection, inspectionItem } from "./inspection.ts";
 import { ticket, ticketComment } from "./ticket.ts";
 import { document } from "./document.ts";
 import { pathology, pathologyUnit } from "./pathology.ts";
@@ -47,6 +47,7 @@ import {
   budgetLineRelations,
   budgetRelations,
   chargeRelations,
+  inspectionItemRelations,
   inspectionRelations,
   occupantRelations,
   pathologyRelations,
@@ -94,7 +95,7 @@ export { receiptSkip };
 export { insurancePolicy };
 export { insuranceReminder };
 export { billingReminder };
-export { inspection };
+export { inspection, inspectionItem };
 export { attachment };
 export { ticket, ticketComment };
 export { document };
@@ -219,12 +220,13 @@ export type {
   BillingReminderSelect,
 } from "./billing_reminder.ts";
 export type {
-  InspectionCategory,
   InspectionInsert,
+  InspectionItemInsert,
+  InspectionItemSelect,
+  InspectionItemUpdate,
   InspectionSelect,
   InspectionUpdate,
 } from "./inspection.ts";
-export { INSPECTION_CATEGORIES } from "./inspection.ts";
 // Aliases retro: InspectionAttachment* aponta agora para AttachmentSelect.
 import type { AttachmentSelect } from "./attachment.ts";
 export type InspectionAttachmentSelect = AttachmentSelect;
@@ -263,6 +265,7 @@ export const schema = {
   insurancePolicy,
   insuranceReminder,
   billingReminder,
+  inspectionItem,
   inspection,
   attachment,
   ticket,
@@ -282,6 +285,7 @@ export const schema = {
   assemblyAgendaItemRelations,
   assemblyVoteRelations,
   chargeRelations,
+  inspectionItemRelations,
   inspectionRelations,
   settlementRelations,
   ticketRelations,

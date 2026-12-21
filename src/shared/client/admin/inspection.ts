@@ -1,50 +1,60 @@
 import { type AsyncResult } from "../http.ts";
 import { ManagerResource } from "../admin.ts";
-import type { Inspection } from "../types.ts";
+import type { Inspection, InspectionItem, InspectionItemStatus } from "../types.ts";
+
+interface InspectionBody {
+  doneDate?: string;
+  validityMonths?: number;
+  supplierId?: string | null;
+  notes?: string | null;
+}
 
 declare module "../admin.ts" {
   interface ManagerResource {
-    listInspections(
-      params?: {
-        category?: string;
-        status?: "ok" | "due_soon" | "expired" | "inactive";
-        lite?: "1" | "true";
-      },
+    listInspectionItems(
+      params?: { status?: InspectionItemStatus },
       requestInit?: RequestInit,
-    ): AsyncResult<Inspection[]>;
-    listPortalInspections(requestInit?: RequestInit): AsyncResult<Inspection[]>;
-    getInspection(
-      inspectionId: string,
-      requestInit?: RequestInit,
-    ): AsyncResult<Inspection>;
-    createInspection(
+    ): AsyncResult<InspectionItem[]>;
+    getInspectionItem(itemId: string, requestInit?: RequestInit): AsyncResult<InspectionItem>;
+    createInspectionItem(
       body: {
-        category: string;
-        description: string;
-        validUntil: string;
-        lastDoneDate?: string | null;
+        name: string;
+        validityMonths: number;
         notifyDaysBefore?: number;
         notes?: string | null;
-        supplierId?: string | null;
       },
+      requestInit?: RequestInit,
+    ): AsyncResult<InspectionItem>;
+    updateInspectionItem(
+      itemId: string,
+      body: Record<string, unknown>,
+      requestInit?: RequestInit,
+    ): AsyncResult<InspectionItem>;
+    deleteInspectionItem(itemId: string, requestInit?: RequestInit): AsyncResult<void>;
+    activateInspectionItem(itemId: string, requestInit?: RequestInit): AsyncResult<InspectionItem>;
+    deactivateInspectionItem(
+      itemId: string,
+      requestInit?: RequestInit,
+    ): AsyncResult<InspectionItem>;
+    countInspectionAlerts(requestInit?: RequestInit): AsyncResult<{ count: number }>;
+    createInspection(
+      itemId: string,
+      body: InspectionBody & { doneDate: string },
       requestInit?: RequestInit,
     ): AsyncResult<Inspection>;
     updateInspection(
+      itemId: string,
       inspectionId: string,
-      body: Record<string, unknown>,
+      body: InspectionBody,
       requestInit?: RequestInit,
     ): AsyncResult<Inspection>;
-    deleteInspection(inspectionId: string, requestInit?: RequestInit): AsyncResult<void>;
-    countInspectionAlerts(requestInit?: RequestInit): AsyncResult<{ count: number }>;
-    activateInspection(
+    deleteInspection(
+      itemId: string,
       inspectionId: string,
       requestInit?: RequestInit,
-    ): AsyncResult<Inspection>;
-    deactivateInspection(
-      inspectionId: string,
-      requestInit?: RequestInit,
-    ): AsyncResult<Inspection>;
+    ): AsyncResult<void>;
     addInspectionAttachment(
+      itemId: string,
       inspectionId: string,
       bytes: Uint8Array | Blob,
       fileName: string,
@@ -52,6 +62,7 @@ declare module "../admin.ts" {
       requestInit?: RequestInit,
     ): AsyncResult<Inspection>;
     deleteInspectionAttachment(
+      itemId: string,
       inspectionId: string,
       attachmentId: string,
       requestInit?: RequestInit,
@@ -59,64 +70,72 @@ declare module "../admin.ts" {
   }
 }
 
-// ─── Inspections ─────────────────────────────────────────────────────────
+// ─── Itens de inspeção e inspeções ───────────────────────────────────────
 
 export function registerInspectionMethods(): void {
-  /** lite=1 → não traz attachments (≤ 100 rows poupadas em condos
-   * com muitas inspeções). Usar quando só precisas de contagens/datas. */
-  ManagerResource.prototype.listInspections = function (params = {}, requestInit) {
+  const items = "/inspection-items";
+  const inspections = (itemId: string) => `${items}/${itemId}/inspections`;
+
+  /** Na listagem, `current` vem sem anexos e não há histórico. */
+  ManagerResource.prototype.listInspectionItems = function (params = {}, requestInit) {
     const qs = new URLSearchParams(params as Record<string, string>).toString();
-    return this.request<Inspection[]>("GET", `/inspections${qs ? `?${qs}` : ""}`, requestInit);
+    return this.request<InspectionItem[]>("GET", `${items}${qs ? `?${qs}` : ""}`, requestInit);
   };
 
-  /** Subset público das inspeções (is_active=true). Usado pelo portal da
-   *  fração - acessível a qualquer membro do condo. */
-  ManagerResource.prototype.listPortalInspections = function (requestInit) {
-    return this.request<Inspection[]>("GET", "/inspections/portal", requestInit);
+  ManagerResource.prototype.getInspectionItem = function (itemId, requestInit) {
+    return this.request<InspectionItem>("GET", `${items}/${itemId}`, requestInit);
   };
 
-  ManagerResource.prototype.getInspection = function (inspectionId, requestInit) {
-    return this.request<Inspection>("GET", `/inspections/${inspectionId}`, requestInit);
+  ManagerResource.prototype.createInspectionItem = function (body, requestInit) {
+    return this.request<InspectionItem>("POST", items, requestInit, body);
   };
 
-  ManagerResource.prototype.createInspection = function (body, requestInit) {
-    return this.request<Inspection>("POST", "/inspections", requestInit, body);
+  ManagerResource.prototype.updateInspectionItem = function (itemId, body, requestInit) {
+    return this.request<InspectionItem>("PATCH", `${items}/${itemId}`, requestInit, body);
   };
 
-  ManagerResource.prototype.updateInspection = function (inspectionId, body, requestInit) {
-    return this.request<Inspection>("PATCH", `/inspections/${inspectionId}`, requestInit, body);
+  ManagerResource.prototype.deleteInspectionItem = function (itemId, requestInit) {
+    return this.request<void>("DELETE", `${items}/${itemId}`, requestInit);
   };
 
-  ManagerResource.prototype.deleteInspection = function (inspectionId, requestInit) {
-    return this.request<void>("DELETE", `/inspections/${inspectionId}`, requestInit);
+  ManagerResource.prototype.activateInspectionItem = function (itemId, requestInit) {
+    return this.request<InspectionItem>("POST", `${items}/${itemId}/activate`, requestInit, {});
   };
 
-  /** Conta inspeções em estado due_soon + expired - usado pelo badge no menu. */
+  /** Desativa: deixa de contar para o badge e sai do portal. */
+  ManagerResource.prototype.deactivateInspectionItem = function (itemId, requestInit) {
+    return this.request<InspectionItem>("POST", `${items}/${itemId}/deactivate`, requestInit, {});
+  };
+
+  /** Itens ativos a renovar, vencidos ou sem inspeção - badge do menu. */
   ManagerResource.prototype.countInspectionAlerts = function (requestInit) {
-    return this.request<{ count: number }>("GET", "/inspections/alerts/count", requestInit);
+    return this.request<{ count: number }>("GET", `${items}/alerts/count`, requestInit);
   };
 
-  ManagerResource.prototype.activateInspection = function (inspectionId, requestInit) {
+  ManagerResource.prototype.createInspection = function (itemId, body, requestInit) {
+    return this.request<Inspection>("POST", inspections(itemId), requestInit, body);
+  };
+
+  ManagerResource.prototype.updateInspection = function (
+    itemId,
+    inspectionId,
+    body,
+    requestInit,
+  ) {
     return this.request<Inspection>(
-      "POST",
-      `/inspections/${inspectionId}/activate`,
+      "PATCH",
+      `${inspections(itemId)}/${inspectionId}`,
       requestInit,
-      {},
+      body,
     );
   };
 
-  /** Desactiva: deixa de contar para o badge. */
-  ManagerResource.prototype.deactivateInspection = function (inspectionId, requestInit) {
-    return this.request<Inspection>(
-      "POST",
-      `/inspections/${inspectionId}/deactivate`,
-      requestInit,
-      {},
-    );
+  ManagerResource.prototype.deleteInspection = function (itemId, inspectionId, requestInit) {
+    return this.request<void>("DELETE", `${inspections(itemId)}/${inspectionId}`, requestInit);
   };
 
-  /** Anexo de qualquer tipo, max 20 MB. Devolve a inspeção atualizada. */
   ManagerResource.prototype.addInspectionAttachment = function (
+    itemId,
     inspectionId,
     bytes,
     fileName,
@@ -124,7 +143,7 @@ export function registerInspectionMethods(): void {
     requestInit,
   ) {
     return this.upload<Inspection>(
-      `/inspections/${inspectionId}/attachments`,
+      `${inspections(itemId)}/${inspectionId}/attachments`,
       bytes,
       fileName,
       mimeType,
@@ -132,15 +151,15 @@ export function registerInspectionMethods(): void {
     );
   };
 
-  /** Apaga um anexo (soft delete). Outros anexos da inspeção mantêm-se. */
   ManagerResource.prototype.deleteInspectionAttachment = function (
+    itemId,
     inspectionId,
     attachmentId,
     requestInit,
   ) {
     return this.request<void>(
       "DELETE",
-      `/inspections/${inspectionId}/attachments/${attachmentId}`,
+      `${inspections(itemId)}/${inspectionId}/attachments/${attachmentId}`,
       requestInit,
     );
   };

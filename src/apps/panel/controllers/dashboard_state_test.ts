@@ -417,99 +417,54 @@ Deno.test("totalOpenTickets reflete inputs.tickets.length (não trunca)", () => 
 
 // ─── upcomingInspections ─────────────────────────────────────────────────
 
-Deno.test("upcomingInspections: só ativas, top 6, com category labels PT", () => {
+Deno.test("upcomingInspections: só itens ativos, os sem inspeção primeiro, depois por validade", () => {
   const s = buildDashboardState(inputs({
     inspections: [
       {
         id: "i1",
-        category: "elevator",
-        description: "X",
-        validUntil: "2026-06-01",
+        name: "Elevador",
         isActive: true,
-        status: null,
+        status: "ok",
+        current: { validUntil: "2026-06-01" },
       },
-      {
-        id: "i2",
-        category: "fire_extinguisher",
-        description: "Y",
-        validUntil: "2026-05-15",
-        isActive: false,
-        status: null,
-      },
+      { id: "i2", name: "Extintores", isActive: false, status: "inactive", current: null },
       {
         id: "i3",
-        category: "gas",
-        description: "Z",
-        validUntil: "2026-05-20",
+        name: "Gás",
         isActive: true,
-        status: "valid",
+        status: "due_soon",
+        current: { validUntil: "2026-05-20" },
       },
+      { id: "i4", name: "Pára-raios", isActive: true, status: "missing", current: null },
     ],
   }));
-  assertEquals(s.upcomingInspections.length, 2);
-  // Ordenado por validUntil ASC.
-  assertEquals(s.upcomingInspections[0].id, "i3");
-  // Category label PT.
-  assertEquals(s.upcomingInspections[0].categoryLabel, "Gás");
-  assertEquals(s.upcomingInspections[1].categoryLabel, "Elevador");
+  // Sem inspeção é o mais urgente: não tem data nenhuma.
+  assertEquals(s.upcomingInspections.map((i) => i.id), ["i4", "i3", "i1"]);
+  assertEquals(s.upcomingInspections[0].validUntil, null);
+  assertEquals(s.upcomingInspections[0].relativeWhen, "sem inspeção registada");
+  assertEquals(s.upcomingInspections[1].name, "Gás");
 });
 
 Deno.test("upcomingInspections.relativeWhen: vencida vs futuro vs hoje", () => {
+  const at = (id: string, validUntil: string) => ({
+    id,
+    name: id,
+    isActive: true,
+    status: "ok",
+    current: { validUntil },
+  });
   const s = buildDashboardState(inputs({
     inspections: [
-      {
-        id: "p",
-        category: "other",
-        description: "Passada",
-        validUntil: "2026-04-01",
-        isActive: true,
-        status: null,
-      },
-      {
-        id: "h",
-        category: "other",
-        description: "Hoje",
-        validUntil: "2026-05-08",
-        isActive: true,
-        status: null,
-      },
-      {
-        id: "a",
-        category: "other",
-        description: "Amanhã",
-        validUntil: "2026-05-09",
-        isActive: true,
-        status: null,
-      },
-      {
-        id: "f",
-        category: "other",
-        description: "Futuro",
-        validUntil: "2026-06-01",
-        isActive: true,
-        status: null,
-      },
+      at("p", "2026-04-01"),
+      at("h", "2026-05-08"),
+      at("a", "2026-05-09"),
+      at("f", "2026-06-01"),
     ],
   }));
-  // sorted by validUntil ASC: p, h, a, f.
   assertEquals(s.upcomingInspections.map((i) => i.relativeWhen), [
     "vencida há 37 d",
     "vence hoje",
     "vence amanhã",
     "daqui a 24 d",
   ]);
-});
-
-Deno.test("category desconhecido → label fallback é o próprio category", () => {
-  const s = buildDashboardState(inputs({
-    inspections: [{
-      id: "i1",
-      category: "exotic",
-      description: "X",
-      validUntil: "2026-06-01",
-      isActive: true,
-      status: null,
-    }],
-  }));
-  assertEquals(s.upcomingInspections[0].categoryLabel, "exotic");
 });

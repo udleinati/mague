@@ -28,6 +28,7 @@ DELETE FROM finance.settlement;
 DELETE FROM finance.fiscal_year;
 DELETE FROM core.assembly;
 DELETE FROM core.inspection;
+DELETE FROM core.inspection_item;
 DELETE FROM finance.receipt;
 
 -- 3. Tabelas intermédias

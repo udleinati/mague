@@ -311,17 +311,39 @@ export const pathology: Shape = {
 export const inspection: Shape = {
   id,
   code: f("Código visível.", "I004"),
-  category: f("Tipo de vistoria. Valores em `POST /inspections`.", "elevator"),
-  description: f("Descrição.", "Inspeção periódica do elevador"),
-  lastDoneDate: f("Última vez que foi feita.", "2025-06-15"),
-  validUntil: f("Validade.", "2027-06-15"),
-  notifyDaysBefore: f("Dias antes do fim da validade em que o aviso aparece.", 30),
+  inspectionItemId: f("Item inspecionado.", "k3J9xQ2mZa"),
+  doneDate: f("Data em que foi feita.", "2025-06-03"),
+  validityMonths: f("Validade, em meses.", 24),
+  validUntil: f("Válida até: a data em que foi feita mais a validade.", "2027-06-03"),
+  supplierId: f("Empresa que a fez.", "s8Lw02KdPq"),
+  supplier: obj("Resumo da empresa.", supplierRef),
+  notes: f("Observações da visita.", "Faltam 3 sinais de saída."),
+  createdAt,
+  updatedAt,
+};
+
+export const inspectionItem: Shape = {
+  id,
+  name: f("O que se inspeciona.", "Elevadores"),
+  validityMonths: f(
+    "Periodicidade, em meses: a validade que uma inspeção nova recebe se não disseres outra.",
+    24,
+  ),
+  notifyDaysBefore: f("Dias antes do fim da validade em que o aviso aparece.", 60),
   status: f(
-    "`ok` (em dia), `due_soon` (a vencer), `expired` (vencida) ou `inactive` (inativa).",
+    "`ok` (em dia), `due_soon` (a renovar), `expired` (vencida), `missing` (sem nenhuma " +
+      "inspeção) ou `inactive` (inativo).",
     "ok",
   ),
-  supplierId: f("Fornecedor.", "s8Lw02KdPq"),
-  supplier: obj("Resumo do fornecedor.", supplierRef),
+  daysLeft: f(
+    "Dias até ao fim da validade da inspeção atual. Negativo se já venceu, `null` sem inspeção.",
+    164,
+  ),
+  current: obj(
+    "Inspeção atual, a de data mais recente. `null` se ainda não há nenhuma.",
+    inspection,
+  ),
+  inspections: list("Todas as inspeções, a mais recente primeiro.", inspection),
   notes,
   isActive,
   createdAt,

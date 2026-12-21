@@ -30,7 +30,7 @@ async function statusOf(url: string, method = "GET"): Promise<number> {
 }
 
 // Entidades-pai de anexos, por segmento do path da API.
-const ATTACHMENT_PARENTS = ["charges", "inspections", "pathologies", "assemblies"] as const;
+const ATTACHMENT_PARENTS = ["charges", "inspection-items", "pathologies", "assemblies"] as const;
 type AttachmentParent = typeof ATTACHMENT_PARENTS[number];
 
 async function createAttachmentParent(kind: AttachmentParent, fx: ScenarioFixture) {
@@ -46,12 +46,18 @@ async function createAttachmentParent(kind: AttachmentParent, fx: ScenarioFixtur
     }, { headers });
     return String(data.id);
   }
-  if (kind === "inspections") {
-    const { data } = await client.admin.createInspection(
-      { category: "elevator", description: "Elevador", validUntil: "2099-12-31" },
+  if (kind === "inspection-items") {
+    // Os anexos são da inspeção, dentro do item: o "pai" é o caminho dos dois.
+    const { data: item } = await client.admin.createInspectionItem(
+      { name: "Elevador", validityMonths: 24 },
       { headers },
     );
-    return String(data.id);
+    const { data } = await client.admin.createInspection(
+      item.id,
+      { doneDate: "2026-01-15" },
+      { headers },
+    );
+    return `${item.id}/inspections/${data.id}`;
   }
   if (kind === "pathologies") {
     const { data } = await client.admin.createPathology(
@@ -203,7 +209,7 @@ describe("cross-tenant: ids de A pedidos no condomínio B", () => {
         assertEquals(await statusOf(url), 404, `${kind}: GET ${url}`);
         assertEquals(await statusOf(url, "DELETE"), 404, `${kind}: DELETE ${url}`);
       }
-      if (kind !== "inspections") {
+      if (kind !== "inspection-items") {
         const list = `${base(B.condominium.id)}/${kind}/${parentA}/attachments`;
         assertEquals(await statusOf(list), 404, `${kind}: listagem`);
       }
@@ -283,14 +289,14 @@ describe("cross-tenant: ids de A pedidos no condomínio B", () => {
 
   it("inspeção: fornecedor de A recusado em B", async () => {
     // A ficha da inspeção de B passava a mostrar nome e NIF do fornecedor de A.
+    const { data: item } = await client.admin.createInspectionItem(
+      { name: "Extintores", validityMonths: 12 },
+      { headers: B.hdr() },
+    );
     await expect404(() =>
       client.admin.createInspection(
-        {
-          category: "fire_extinguisher",
-          description: "Extintores",
-          validUntil: "2099-12-31",
-          supplierId: supplierA,
-        },
+        item.id,
+        { doneDate: "2026-01-15", supplierId: supplierA },
         { headers: B.hdr() },
       )
     );
