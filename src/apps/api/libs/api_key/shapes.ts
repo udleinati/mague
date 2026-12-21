@@ -310,7 +310,6 @@ export const pathology: Shape = {
 
 export const inspection: Shape = {
   id,
-  code: f("Código visível.", "I004"),
   inspectionItemId: f("Item inspecionado.", "k3J9xQ2mZa"),
   doneDate: f("Data em que foi feita.", "2025-06-03"),
   validityMonths: f("Validade, em meses.", 24),
@@ -324,6 +323,7 @@ export const inspection: Shape = {
 
 export const inspectionItem: Shape = {
   id,
+  code: f("Código visível.", "I004"),
   name: f("O que se inspeciona.", "Elevadores"),
   validityMonths: f(
     "Periodicidade, em meses: a validade que uma inspeção nova recebe se não disseres outra.",
@@ -345,7 +345,10 @@ export const inspectionItem: Shape = {
   ),
   inspections: list("Todas as inspeções, a mais recente primeiro.", inspection),
   notes,
-  isActive,
+  isActive: f(
+    "`true`: os condóminos veem-no e conta para os avisos. `false`: só a administração o vê.",
+    true,
+  ),
   createdAt,
   updatedAt,
 };

@@ -52,6 +52,7 @@
           {{ set _badge = statusBadge[row.status] }}
           <tr class="hover:bg-base-200/30 border-t border-base-100 text-sm {{ if !row.isActive }}opacity-50{{ /if }}">
             <td class="pl-4" data-search>
+              <span class="font-mono text-[11px] font-semibold text-base-content/50 tabular-nums mr-1.5">{{ row.code ?? "" }}</span>
               <a href="{{ _href }}" class="link link-primary font-medium no-underline hover:underline">{{ row.name }}</a>
               <div class="text-[11px] text-base-content/50">a cada {{ validityLabel(row.validityMonths) }}</div>
             </td>

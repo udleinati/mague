@@ -128,6 +128,11 @@ const inspectionItemBody: Params = {
   ),
   notifyDaysBefore: p("Dias de antecedência do aviso, de 0 a 365. Por omissão, 30.", 60),
   notes: p("Notas, até 2000 caracteres.", "Elevador do Bloco 2."),
+  isActive: p(
+    "`true` (ativo) ou `false` (inativo). Por omissão, `true`. Ativo: os condóminos veem-no e " +
+      "conta para os avisos.",
+    true,
+  ),
 };
 const inspectionBody: Params = {
   doneDate: req("Data em que foi feita. Não pode ser no futuro.", "2025-06-03"),
@@ -473,8 +478,10 @@ export const API_KEY_ROUTES: ApiKeyRoute[] = [
     method: "POST",
     path: "/inspection-items",
     title: "Criar um item de inspeção",
-    when: "Para algo novo com inspeção obrigatória. Nasce inativo, só a administração o vê: " +
-      "para aparecer aos condóminos e dar avisos, ativa-se na aplicação.",
+    when: "Para algo novo com inspeção obrigatória. Nasce ativo: os condóminos veem-no e, sem " +
+      'inspeção registada, conta como "sem inspeção" nos avisos. Para criar inativo, envia ' +
+      "`isActive: false`.",
+    limits: "Antes de criar, diz à pessoa se o item vai ficar ativo ou inativo.",
     body: inspectionItemBody,
     returns: "Item de inspeção",
   },
@@ -482,9 +489,15 @@ export const API_KEY_ROUTES: ApiKeyRoute[] = [
     method: "PATCH",
     path: "/inspection-items/:itemId",
     title: "Alterar um item de inspeção",
-    when: "Para mudar o nome, a periodicidade, o aviso ou as notas.",
-    limits: "Se está ativo, os condóminos veem o nome novo.",
-    body: optionalAll(inspectionItemBody),
+    when: "Para mudar o nome, a periodicidade, o aviso ou as notas, ou para ativar e desativar.",
+    limits: "Se está ativo, os condóminos veem o nome novo. Ativar (`isActive: true`) torna o " +
+      "item visível aos condóminos e liga os avisos; desativar esconde-o e desliga-os. O " +
+      "histórico de inspeções não muda. Antes de enviar, diz à pessoa se o item vai ficar " +
+      "ativo ou inativo.",
+    body: {
+      ...optionalAll(inspectionItemBody),
+      isActive: p("`true` ativa o item, `false` desativa-o.", true),
+    },
     returns: "Item de inspeção",
   },
   {

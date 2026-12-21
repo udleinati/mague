@@ -151,8 +151,7 @@ export const createInspectionItemHandler = async (ctx: Context, postgres: Postgr
     condominiumId: cid,
     actor,
     data: dto,
-    // Ativo aparece aos condóminos: o de uma IA espera pela administração (ADR 0042).
-    isActive: !ctx.get("apiKeyId"),
+    isActive: dto.isActive ?? true,
   });
   return ctx.json(
     { data: formatInspectionItemForResponse(created, [], new Map(), { withHistory: true }) },

@@ -22,6 +22,7 @@ declare module "../admin.ts" {
         validityMonths: number;
         notifyDaysBefore?: number;
         notes?: string | null;
+        isActive?: boolean;
       },
       requestInit?: RequestInit,
     ): AsyncResult<InspectionItem>;

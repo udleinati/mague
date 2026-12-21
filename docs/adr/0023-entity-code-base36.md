@@ -49,7 +49,7 @@ components estão em `src/db/components/`.
 | `R`     | `finance.charge` (`kind='receivable'`) | 5 (fixo)   | `010_trg_charge_code.sql`     |
 | `P`     | `core.pathology`                       | 3 (mínimo) | `017_trg_pathology_code.sql`  |
 | `T`     | `core.ticket`                          | 3 (mínimo) | `018_trg_ticket_code.sql`     |
-| `I`     | `core.inspection`                      | 3 (mínimo) | `019_trg_inspection_code.sql` |
+| `I`     | `core.inspection_item`                 | 3 (mínimo) | `019_trg_inspection_code.sql` |
 
 Reservados sem implementação, para não serem usados por outra coisa: `Q` (cotações), `V`
 (vouchers/recibos), `O` (encomendas).

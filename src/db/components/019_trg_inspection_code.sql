@@ -1,10 +1,11 @@
 -- 019_trg_inspection_code.sql
 --
--- BEFORE INSERT em `core.inspection` que atribui `code` humano (I001..IZZZ)
+-- BEFORE INSERT em `core.inspection_item` que atribui `code` humano (I001..IZZZ)
 -- via UPSERT atómico no counter per-condomínio. Pattern ADR 0023, idêntico
--- ao trigger de ticket (component 018).
+-- ao trigger de ticket (component 018). O código é do item, não da inspeção (ADR 0044).
 
 DROP TRIGGER IF EXISTS trg_inspection_code_assign ON core.inspection;
+DROP TRIGGER IF EXISTS trg_inspection_item_code_assign ON core.inspection_item;
 DROP FUNCTION IF EXISTS core.fn_inspection_assign_code();
 
 CREATE OR REPLACE FUNCTION core.fn_inspection_assign_code()
@@ -31,7 +32,7 @@ BEGIN
 END;
 $$;
 
-CREATE TRIGGER trg_inspection_code_assign
-  BEFORE INSERT ON core.inspection
+CREATE TRIGGER trg_inspection_item_code_assign
+  BEFORE INSERT ON core.inspection_item
   FOR EACH ROW
   EXECUTE FUNCTION core.fn_inspection_assign_code();

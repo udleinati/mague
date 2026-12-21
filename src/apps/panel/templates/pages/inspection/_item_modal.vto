@@ -39,6 +39,11 @@
                   maxlength="2000" placeholder="Ex: localização, contactos, regras do equipamento">{{ item ? (item.notes ?? '') : '' }}</textarea>
       </div>
 
+      <label class="label cursor-pointer justify-start gap-3 py-1">
+        <input type="checkbox" name="isActive" class="toggle toggle-sm toggle-primary" {{ if !item || item.isActive }}checked{{ /if }}>
+        <span class="label-text text-xs"><span class="font-medium">Ativo</span>: aparece aos condóminos no portal e conta para os avisos.</span>
+      </label>
+
       <div class="flex justify-end gap-2 pt-2">
         <button type="button" class="btn btn-sm btn-ghost" onclick="document.getElementById('modal_inspection_item').close()">Cancelar</button>
         <button type="submit" class="btn btn-sm btn-primary">{{ if item }}Guardar alterações{{ else }}Criar item{{ /if }}</button>

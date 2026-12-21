@@ -11,12 +11,17 @@ equipamento ainda não tem inspeção".
 
 ### 1. Duas tabelas: o item e as suas inspeções
 
-- `core.inspection_item` é o equipamento ou instalação: `name`, `validity_months` (periodicidade por
-  omissão, 1 a 120), `notify_days_before`, `notes` e `is_active`. Não tem código humano: na UI
-  identifica-se pelo nome.
+- `core.inspection_item` é o equipamento ou instalação: o código `I`
+  ([ADR 0023](0023-entity-code-base36.md)), `name`, `validity_months` (periodicidade por omissão, 1
+  a 120), `notify_days_before`, `notes` e `is_active`. O código identifica o que se inspeciona e não
+  muda com as inspeções.
 - `core.inspection` é uma inspeção feita: `inspection_item_id`, `done_date`, `validity_months`,
-  `supplier_id`, `notes` e o código `I` ([ADR 0023](0023-entity-code-base36.md)). Os anexos (o
+  `supplier_id` e `notes`. Não tem código: identifica-se pelo item e pela data. Os anexos (o
   relatório) ficam na inspeção.
+- Um item novo nasce ativo (`isActive` opcional no POST, por omissão `true`), seja criado na
+  aplicação ou por uma API key. Ativa-se e desativa-se pelo PATCH do item (`isActive`) ou pelos
+  atalhos `/activate` e `/deactivate`; todos passam por `updateInspectionItem`. O `updated_by`
+  guarda quem foi (e a key, quando há) e o `audit.cdc_log` guarda quando.
 - `valid_until` é uma coluna gerada: `done_date + validity_months`. Não se escreve, não há validade
   manual. 29/02 + 12 meses dá 28/02.
 - Cada inspeção nova começa com a periodicidade do item e a empresa da última inspeção. Mudar a
@@ -48,10 +53,15 @@ equipamento ainda não tem inspeção".
 ## Consequências
 
 - O histórico fica completo: cada relatório pertence à sua inspeção.
-- Um item criado por uma API key nasce inativo ([ADR 0042](0042-ai-api-keys.md)); a key pode
-  registar e alterar inspeções, mas nunca vê os anexos.
+- Uma API key cria, ativa e desativa itens como a aplicação, e regista e altera inspeções; nunca vê
+  os anexos ([ADR 0042](0042-ai-api-keys.md)). O guia pede à IA que diga à pessoa, antes de
+  escrever, se o item vai ficar ativo.
+- Um item ativo sem inspeção fica `missing` e conta uma vez no badge e no dashboard. Não há avisos
+  por email de inspeções.
 - A migração `011_inspection_item.sql` converteu cada linha antiga num item com uma inspeção e
-  aborta se alguma validade não for um número exato de meses desde a data feita.
+  aborta se alguma validade não for um número exato de meses desde a data feita. A
+  `013_inspection_item_code.sql` passou o código para o item: cada item ficou com o código da sua
+  inspeção mais antiga, e os itens sem inspeções com o número seguinte do contador.
 
 ## Alternativas rejeitadas
 
@@ -64,12 +74,15 @@ equipamento ainda não tem inspeção".
 ## Sinais de alerta para code review
 
 - Escrever `valid_until` num INSERT/UPDATE (a coluna é gerada; o Postgres recusa).
+- Devolver ou mostrar um código na inspeção: o código é do item.
+- Um caminho de ativar/desativar que não passe por `updateInspectionItem`.
 - Ler "a última inspeção" por `created_at` em vez de `done_date`.
 - Uma rota de inspeção sem o `itemId` no path, ou que não confirma que a inspeção é desse item.
 - Apagar inspeções ou itens sem `softDeleteAttachmentsForEntity` antes.
 
 ## Referências
 
-- `src/db/migrations/011_inspection_item.sql`, `012_inspection_history_fixes.sql`
+- `src/db/migrations/011_inspection_item.sql`, `012_inspection_history_fixes.sql`,
+  `013_inspection_item_code.sql`; `src/db/components/019_trg_inspection_code.sql`
 - `$api/modules/admin/inspection/` (`_projection.ts`, `_helpers.ts`, `router.ts`)
 - `$panel/controllers/admin_inspection.ts`, `templates/pages/inspection/`
