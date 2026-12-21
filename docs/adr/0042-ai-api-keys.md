@@ -31,10 +31,11 @@ mascarado e não dava pelo repetido.
 - Uma key cria **fornecedores**, para a fatura de um fornecedor que ainda não existe: nome, nome
   legal, NIF, rubrica habitual e notas. Nunca contactos, que são dados de uma pessoa, e não altera
   um fornecedor já criado.
-- O único ficheiro que uma key envia é o anexo de uma despesa. Descarrega os anexos de documentos,
-  assembleias e despesas pela mesma rota e pelo mesmo serviço da aplicação (`manager.serve`): os
-  bytes saem da API, nunca por redirecionamento para o armazenamento, que o assistente pode não
-  alcançar. Os outros anexos (ocorrências, patologias, vistorias, seguros) continuam fechados.
+- O único ficheiro que uma key envia é o anexo de uma despesa. Descarrega os anexos de assembleias e
+  despesas, e o ficheiro de um documento (`/documents/:documentId/file`), pela mesma rota e pelo
+  mesmo serviço da aplicação (`manager.serve` e `manager.serveSole`): os bytes saem da API, nunca
+  por redirecionamento para o armazenamento, que o assistente pode não alcançar. Os outros anexos
+  (ocorrências, patologias, vistorias, seguros) continuam fechados.
 - Parâmetros e campos fora da descrição da rota são recusados (400), em vez de ignorados. Os campos
   que publicam no portal ou enviam email (`status`, `visibility`, a fração de uma ocorrência já
   criada, ...) não se descrevem.
@@ -91,9 +92,10 @@ senão qualquer pessoa as desligava a partir do ecrã de login.
 - Uma linha de log por chamada: id da key, padrão da rota e estado. Nunca a key, o endereço completo
   ou valores. As escritas ficam em `audit.cdc_log` com `actor.api_key_id`.
 - Cada descarga fica em `audit.api_key_download`: condomínio, actor (pessoa dona da key e
-  `api_key_id`), entidade e anexo. A linha grava-se antes de o ficheiro sair; se falhar, a descarga
-  é recusada. Só se acrescenta, sem FK, para ficar mesmo depois de a key ou o anexo desaparecerem.
-  Uma descarga conta como uma chamada no limite, seja qual for o tamanho.
+  `api_key_id`), entidade e anexo. Entidade e anexo vêm do que o manager serviu
+  (`servedAttachment`), não do endereço. A linha grava-se antes de o ficheiro sair; se falhar, a
+  descarga é recusada. Só se acrescenta, sem FK, para ficar mesmo depois de a key ou o anexo
+  desaparecerem. Uma descarga conta como uma chamada no limite, seja qual for o tamanho.
 - `API_KEYS_ENABLED` desliga tudo: as keys são recusadas, `/ai.md` não existe e a opção some do
   painel. Está desligado quando a variável não existe.
 
@@ -130,8 +132,8 @@ que o guia promete são a mesma lista.
 
 - Rota acrescentada a `API_KEY_ROUTES` cujo handler não filtra por `condominiumId`.
 - Campo com dados de uma pessoa descrito sem `masked`.
-- `download` numa rota que não serve um anexo pelo `manager.serve`, ou uma descarga que responde com
-  redirecionamento.
+- `download` numa rota que não serve um anexo pelo `manager.serve`/`serveSole`, ou uma descarga que
+  responde com redirecionamento.
 - Campo de escrita que publica no portal, envia email, cobra a uma fração ou mexe em pagamentos.
 - Middleware montado antes de `apiKeyGate()`, ou rota montada fora de `/v1`.
 - Código que procura a key no endereço ou a escreve num log.

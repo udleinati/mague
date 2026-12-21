@@ -162,14 +162,14 @@ Deno.test("as descargas só leem o ficheiro de um anexo que a key já vê na lis
     [
       "/assemblies/:assemblyId/attachments/:attachmentId",
       "/charges/:chargeId/attachments/:attachmentId",
-      "/documents/:documentId/attachments/:attachmentId",
+      "/documents/:documentId/file",
     ],
   );
   const paths = new Set(API_KEY_ROUTES.map((r) => `${r.method} ${r.path}`));
   for (const r of downloads) {
     assertEquals(r.method, "GET");
     assert(!r.query && !r.body && !r.list && !r.upload, r.path);
-    const parent = r.path.replace("/attachments/:attachmentId", "");
+    const parent = r.path.replace(/\/(attachments\/:attachmentId|file)$/, "");
     assert(
       paths.has(`GET ${parent}`) || paths.has(`GET ${parent}/attachments`),
       `${r.path}: a key não tem onde ver o id do ficheiro`,

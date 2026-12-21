@@ -1,0 +1,188 @@
+{{ layout "layouts/admin.vto" { title, section, condominium, availableCondominiums, currentCondominiumId, currentUser } }}
+
+{{ set _base = "/admin/c/" + currentCondominiumId + "/documents" }}
+{{ set _folderUrl = _base + "/folders/" + folder.id }}
+{{ set _count = folder.documents.length }}
+
+<div class="max-w-5xl">
+  {{ layout "partials/page_header.vto" {
+    title: folder.name,
+    scale: "detail",
+    breadcrumbs: [
+      { label: "Documentos", href: _base },
+      { label: folder.name },
+    ],
+    status: folder.isPublic ? { label: "Pública", tone: "success" } : { label: "Privada", tone: "muted" },
+    meta: [
+      { value: folder.isPublic ? "Aparece no portal do condómino" : "Só na área admin", plain: true },
+      { value: String(_count) + (_count === 1 ? " documento" : " documentos"), plain: true }
+    ]
+  } }}
+    <button type="button" class="btn btn-sm btn-outline" onclick="document.getElementById('modal_document_folder').showModal()">Editar pasta</button>
+    <button type="button" class="btn btn-sm btn-primary" onclick="document.getElementById('modal_document_upload').showModal()">+ Enviar ficheiros</button>
+  {{ /layout }}
+
+  {{ if folder.note }}
+    <div class="bg-base-100 border border-base-200 rounded-xl px-5 py-4 mb-6 text-sm whitespace-pre-line text-base-content/80">{{ folder.note }}</div>
+  {{ /if }}
+
+  {{ layout "partials/table_card.vto" { title: "Documentos", count: _count, searchable: true } }}
+    <table class="table table-sm">
+      <thead>
+        <tr class="text-base-content/40 text-[10px] uppercase tracking-widest">
+          <th class="pl-4">Nome</th>
+          <th>Data</th>
+          <th>Nota</th>
+          <th class="text-right">Tamanho</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {{ if _count === 0 }}
+          <tr><td colspan="5" class="p-8 text-center text-base-content/50">Pasta vazia. Envia os ficheiros em «+ Enviar ficheiros».</td></tr>
+        {{ else }}
+          {{ for d of folder.documents }}
+            <tr class="hover:bg-base-200/30 border-t border-base-100 text-sm" data-document-row>
+              <td class="pl-4 font-bold" data-search>
+                <a href="{{ _base }}/{{ d.id }}/file" target="_blank" rel="noopener" class="link link-hover">{{ d.name }}</a>
+                {{ if d.filename }}<div class="text-[11px] text-base-content/50 font-normal mt-0.5 truncate max-w-xs">{{ d.filename }}</div>{{ /if }}
+              </td>
+              <td class="text-xs tabular-nums whitespace-nowrap">
+                {{ if d.date }}{{ d.date |> formatDate }}{{ else }}<span class="italic text-base-content/40">Sem data</span>{{ /if }}
+              </td>
+              <td class="text-xs text-base-content/70 max-w-md" data-search>
+                <div class="line-clamp-2 whitespace-pre-line">{{ d.note ?? "" }}</div>
+              </td>
+              <td class="text-xs tabular-nums text-right whitespace-nowrap text-base-content/60">
+                {{ if d.fileSize }}{{ d.fileSize >= 1048576 ? (d.fileSize / 1048576).toFixed(1).replace(".", ",") + " MB" : String(Math.max(1, Math.round(d.fileSize / 1024))) + " KB" }}{{ /if }}
+              </td>
+              <td class="pr-4 text-right whitespace-nowrap">
+                <button type="button" class="btn btn-xs btn-ghost"
+                        data-document='{{ JSON.stringify({ id: d.id, name: d.name, date: d.date ?? "", note: d.note ?? "" }) }}'
+                        onclick="openDocumentModal(this)">Editar</button>
+              </td>
+            </tr>
+          {{ /for }}
+        {{ /if }}
+      </tbody>
+    </table>
+  {{ /layout }}
+</div>
+
+{{# Pasta só se apaga vazia (a API recusa com documentos dentro). #}}
+{{ if _count === 0 }}
+  {{ include "partials/danger_zone.vto" {
+    entityName: "pasta",
+    entityLabel: folder.name,
+    actionUrl: _folderUrl + "/delete",
+    confirmBody: "Apaga a pasta " + folder.name + ", que está vazia.",
+    currentUser
+  } }}
+{{ else }}
+  <p class="mt-12 border-t border-base-200 pt-6 text-xs text-base-content/50" data-folder-not-empty>
+    Para apagar esta pasta, primeiro move ou apaga {{ _count === 1 ? "o seu documento" : "os seus " + String(_count) + " documentos" }}.
+  </p>
+{{ /if }}
+
+{{ include "pages/documents/_folder_modal.vto" { folder, action: _folderUrl + "/update" } }}
+
+{{# ─── Enviar ficheiros (ADR 0019) ─── #}}
+<dialog id="modal_document_upload" class="modal">
+  <div class="modal-box max-w-lg">
+    <form method="dialog"><button class="btn btn-sm btn-circle btn-ghost absolute right-2 top-2">✕</button></form>
+    <h3 class="font-bold text-lg mb-1">Enviar ficheiros</h3>
+    <p class="text-xs text-base-content/60 mb-4">
+      Cada ficheiro fica um documento em {{ folder.name }}, com o nome do ficheiro. A data e a nota acrescentam-se depois, em «Editar».
+    </p>
+    <form method="post" action="{{ _folderUrl }}/upload" enctype="multipart/form-data" class="space-y-3"
+          onsubmit="window.__progress && window.__progress.start()">
+      {{ include "partials/file_dropzone.vto" {
+        name: "files",
+        multiple: true,
+        accept: uploadAccept,
+        helpText: "PDF ou imagem (JPEG, PNG, WEBP, HEIC), até " + String(uploadMaxMb) + " MB cada · podes escolher vários"
+      } }}
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" class="btn btn-sm btn-ghost" onclick="document.getElementById('modal_document_upload').close()">Cancelar</button>
+        <button type="submit" class="btn btn-sm btn-primary" data-upload-submit disabled>Enviar</button>
+      </div>
+    </form>
+  </div>
+  <form method="dialog" class="modal-backdrop"><button>close</button></form>
+</dialog>
+
+{{# ─── Editar documento (ADR 0019): preenchido por openDocumentModal ─── #}}
+<dialog id="modal_document" class="modal">
+  <div class="modal-box max-w-lg">
+    <form method="dialog"><button class="btn btn-sm btn-circle btn-ghost absolute right-2 top-2">✕</button></form>
+    <h3 class="font-bold text-lg mb-4">Editar documento</h3>
+    <form method="post" id="document_form" class="space-y-3">
+      <input type="hidden" name="fromFolderId" value="{{ folder.id }}">
+      <div class="form-control">
+        <label class="label py-1" for="doc_name"><span class="label-text text-xs font-medium">Nome</span></label>
+        <input type="text" id="doc_name" name="name" class="input input-sm input-bordered" required maxlength="255">
+      </div>
+
+      <div class="form-control">
+        <label class="label py-1" for="doc_date"><span class="label-text text-xs font-medium">Data <span class="text-base-content/40 font-normal">(opcional)</span></span></label>
+        <input type="date" id="doc_date" name="date" lang="pt-PT" class="input input-sm input-bordered w-44">
+        <div class="text-[11px] text-base-content/50 mt-1">Ex.: data da assembleia ou da assinatura.</div>
+      </div>
+
+      <div class="form-control">
+        <label class="label py-1" for="doc_note"><span class="label-text text-xs font-medium">Nota</span></label>
+        <textarea id="doc_note" name="note" class="textarea textarea-sm textarea-bordered" rows="3" maxlength="2000"
+                  placeholder="Ex: Assembleia Geral Ordinária de 26/03/2026"></textarea>
+      </div>
+
+      <div class="form-control">
+        <label class="label py-1" for="doc_folder"><span class="label-text text-xs font-medium">Pasta</span></label>
+        <select id="doc_folder" name="folderId" class="select select-sm select-bordered">
+          {{ for f of folders }}
+            <option value="{{ f.id }}" {{ if f.id === folder.id }}selected{{ /if }}>{{ f.name }}{{ if !f.isPublic }} (privada){{ /if }}</option>
+          {{ /for }}
+        </select>
+        <div class="text-[11px] text-base-content/50 mt-1">Numa pasta privada o documento deixa de aparecer no portal.</div>
+      </div>
+
+      <div class="flex justify-between gap-2 pt-2">
+        <button type="submit" form="document_delete_form" class="btn btn-sm btn-ghost text-error">Apagar</button>
+        <div class="flex gap-2">
+          <button type="button" class="btn btn-sm btn-ghost" onclick="document.getElementById('modal_document').close()">Cancelar</button>
+          <button type="submit" class="btn btn-sm btn-primary">Guardar alterações</button>
+        </div>
+      </div>
+    </form>
+    <form method="post" id="document_delete_form"
+          data-confirm-title="Apagar documento"
+          data-confirm-body="Apaga o documento e o seu ficheiro."
+          data-confirm-ok="Apagar"
+          data-confirm-danger="true">
+      <input type="hidden" name="fromFolderId" value="{{ folder.id }}">
+    </form>
+  </div>
+  <form method="dialog" class="modal-backdrop"><button>close</button></form>
+</dialog>
+
+<script>
+  (function () {
+    var base = "{{ _base }}";
+    var modal = document.getElementById("modal_document");
+    var form = document.getElementById("document_form");
+    var del = document.getElementById("document_delete_form");
+
+    window.openDocumentModal = function (btn) {
+      var d = JSON.parse(btn.dataset.document);
+      form.reset();
+      form.action = base + "/" + d.id + "/update";
+      del.action = base + "/" + d.id + "/delete";
+      del.setAttribute("data-confirm-body", "Apaga " + d.name + " e o seu ficheiro.");
+      document.getElementById("doc_name").value = d.name;
+      document.getElementById("doc_date").value = d.date;
+      document.getElementById("doc_note").value = d.note;
+      modal.showModal();
+    };
+  })();
+</script>
+
+{{ /layout }}

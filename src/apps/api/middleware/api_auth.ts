@@ -18,6 +18,8 @@ export interface ApiVariables {
   membership: UserMembership | null;
   /** Só em pedidos com API key, já autenticados por `apiKeyGate` (ADR 0042). */
   apiKeyId?: string;
+  /** Anexo que o pedido serviu (`makeAttachmentManager`); a descarga por key regista-o. */
+  servedAttachment?: { entityType: string; entityId: string; attachmentId: string };
 }
 
 export type ApiEnv = {

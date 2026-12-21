@@ -255,9 +255,29 @@ describe("actor coverage - created_by/updated_by/deleted_by populated (ADR 0011)
 
   // ── core.document ───────────────────────────────────────────────────────
 
-  it("core.document - created_by + updated_by", async () => {
-    const { data: d } = await client.admin.createDocument(
-      { title: "Cov Doc", category: "other", isPublic: false },
+  it("core.document_folder + core.document - created_by + updated_by", async () => {
+    const { data: folder } = await client.admin.createDocumentFolder(
+      { name: "Cov Pasta" },
+      { headers: condoH() },
+    );
+    await assertActor({
+      table: "core.document_folder",
+      id: folder.id,
+      expectedUserId: SUPER_USER_ID,
+    });
+    await client.admin.updateDocumentFolder(folder.id, { note: "v2" }, { headers: condoH() });
+    await assertActor({
+      table: "core.document_folder",
+      id: folder.id,
+      column: "updated_by",
+      expectedUserId: SUPER_USER_ID,
+    });
+
+    const { data: d } = await client.admin.uploadDocument(
+      folder.id,
+      new TextEncoder().encode("%PDF-1.4\ncov\n%%EOF\n"),
+      "Cov Doc.pdf",
+      "application/pdf",
       { headers: condoH() },
     );
     docId = String(d.id);
@@ -269,7 +289,7 @@ describe("actor coverage - created_by/updated_by/deleted_by populated (ADR 0011)
 
     await client.admin.updateDocument(
       docId,
-      { title: "Cov Doc v2" },
+      { name: "Cov Doc v2" },
       { headers: condoH() },
     );
     await assertActor({

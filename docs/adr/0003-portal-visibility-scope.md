@@ -3,8 +3,8 @@
 ## Contexto
 
 Alguns recursos são totalmente visíveis no admin mas só em parte no portal: um documento só aparece
-ao condómino com `is_public = true`; uma assembleia ou uma patologia em `draft` é trabalho interno
-da administração.
+ao condómino numa pasta com `is_public = true`; uma assembleia ou uma patologia em `draft` é
+trabalho interno da administração.
 
 Dois riscos a evitar:
 
@@ -25,7 +25,7 @@ Cada recurso com regra de visibilidade tem um `_query.ts` no seu módulo admin, 
 
 | Recurso    | Builders                    | `scope: "public"` força                               |
 | ---------- | --------------------------- | ----------------------------------------------------- |
-| Documento  | `admin/document/_query.ts`  | `is_public = true`                                    |
+| Documento  | `admin/document/_query.ts`  | pasta com `is_public = true`                          |
 | Assembleia | `admin/assembly/_query.ts`  | `status` em `ASSEMBLY_PUBLIC_STATUSES` (sem `draft`)  |
 | Patologia  | `admin/pathology/_query.ts` | `status` em `PATHOLOGY_PUBLIC_STATUSES` (sem `draft`) |
 | Orçamento  | `admin/budget/_query.ts`    | `status = 'approved'`, também no mapa de quotas       |
@@ -35,7 +35,7 @@ Regras:
 - `scope` é o único interruptor de visibilidade e faz parte da assinatura. É injetado pelo caller
   (router ou handler de portal), nunca lido da query string nem de estado do contexto.
 - `scope: "all"` (admin) aplica multi-tenant e soft-delete, e respeita os filtros opcionais do admin
-  (`isPublic`, `status`, `category`).
+  (`status`).
 - `scope: "public"` (portal) força a regra de visibilidade e **ignora em silêncio** qualquer filtro
   que a contrarie (`isPublic=false`, `status=draft`). É deliberado: um filtro de admin que escape
   para o handler de portal não pode vazar dados.
@@ -52,26 +52,16 @@ Num recurso com regra de visibilidade, o portal declara a sua própria configura
 uma `ownershipQuery` que junta a regra, e exporta só as operações de leitura:
 
 ```ts
-const portalDocumentAttachments = makeAttachmentManager({
+const portalDocumentFiles = makeAttachmentManager({
   entityType: "document",
   paramName: "documentId",
   entityNamePT: "Documento",
-  ownershipQuery: (postgres, documentId, condominiumId) =>
-    postgres.query((db) =>
-      db.query.document.findFirst({
-        where: (d, ops) =>
-          ops.and(
-            ops.eq(d.id, documentId),
-            ops.eq(d.condominiumId, condominiumId),
-            ops.eq(d.isPublic, true),
-            ops.isNull(d.deletedAt),
-          ),
-      })
-    ),
-  serialize: (a: AttachmentSelect) => formatDocumentAttachment(a),
+  // Documento vivo numa pasta viva e pública; senão 404 antes de tocar nos bytes.
+  ownershipQuery: (postgres, documentId, cid) => findPublicDocument(postgres, cid, documentId),
+  serialize: (a) => a,
 });
 
-export const portalServeDocumentAttachmentHandler = portalDocumentAttachments.serve;
+export const portalServeDocumentFileHandler = portalDocumentFiles.serveSole;
 ```
 
 A mesma forma existe para assembleias (`portal/assembly_attachments.ts`, `list` + `serve`) e
@@ -140,9 +130,9 @@ Recursos sem regra de visibilidade (contas bancárias) reutilizam o handler admi
   [`portal/assembly_attachments.ts`](../../src/apps/api/modules/portal/assembly_attachments.ts),
   [`portal/pathology_attachments.ts`](../../src/apps/api/modules/portal/pathology_attachments.ts),
   [`portal/wrappers.ts`](../../src/apps/api/modules/portal/wrappers.ts).
-- Testes E2E: `test_api/api_portal_document_test.ts`, `test_api/api_portal_budget_test.ts`,
-  `test_api/api_admin_document_attachments_test.ts`, `test_api/api_actor_leak_guard_test.ts` (anexos
-  de assembleia em `draft`).
+- Testes E2E: `test_api/api_portal_document_test.ts` (documento de pasta privada responde 404),
+  `test_api/api_portal_budget_test.ts`, `test_api/api_actor_leak_guard_test.ts` (anexos de
+  assembleia em `draft`).
 - [ADR 0006](./0006-polymorphic-attachment-table.md) - tabela polimórfica de anexos.
 - [ADR 0024](./0024-pathology-entity-design.md) - visibilidade da patologia derivada do estado.
 - `CONTEXT.md`: Visibility, Document, Portal.

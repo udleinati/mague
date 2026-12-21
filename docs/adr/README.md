@@ -47,6 +47,7 @@ cada um dizem o que procurar num diff.
 | [0041](0041-assembly-budget-execution-imputation.md)          | Execução do orçamento: imputação da despesa, gasto líquido e reforço do FCR           |
 | [0043](0043-open-banking-enable-banking.md)                   | Ligação ao banco: callback fixo com `state` assinado e saldo reconstruído para o hash |
 | [0044](0044-inspection-item-and-inspections.md)               | Inspeções: item de inspeção com histórico; estado vem da inspeção mais recente        |
+| [0045](0045-document-folders.md)                              | Documentos: pastas com visibilidade e um ficheiro por documento                       |
 
 Os fluxos passo a passo (quotas, despesas, FCR, conciliação, imputação) estão em
 [`docs/flows/`](../flows/).

@@ -34,7 +34,7 @@ import { insuranceReminder } from "./insurance_reminder.ts";
 import { billingReminder } from "./billing_reminder.ts";
 import { inspection, inspectionItem } from "./inspection.ts";
 import { ticket, ticketComment } from "./ticket.ts";
-import { document } from "./document.ts";
+import { document, documentFolder } from "./document.ts";
 import { pathology, pathologyUnit } from "./pathology.ts";
 import { paymentPlan } from "./payment_plan.ts";
 import { apiKey } from "./api_key.ts";
@@ -98,9 +98,8 @@ export { billingReminder };
 export { inspection, inspectionItem };
 export { attachment };
 export { ticket, ticketComment };
-export { document };
-export type { DocumentCategory, DocumentInsert, DocumentSelect } from "./document.ts";
-export { DOCUMENT_CATEGORIES } from "./document.ts";
+export { document, documentFolder };
+export type { DocumentFolderSelect, DocumentInsert, DocumentSelect } from "./document.ts";
 export { pathology, pathologyUnit };
 export type {
   PathologyCategory,
@@ -270,6 +269,7 @@ export const schema = {
   attachment,
   ticket,
   ticketComment,
+  documentFolder,
   document,
   pathology,
   pathologyUnit,

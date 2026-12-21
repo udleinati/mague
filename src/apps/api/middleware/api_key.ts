@@ -45,7 +45,7 @@ export function apiKeyGate(): MiddlewareHandler<ApiEnv> {
       const route = await authorize(c, token, call);
       const mask = await loadMaskers(c.get("condominiumId")!);
       await next();
-      await filterResponse(c, route, mask, call);
+      await filterResponse(c, route, mask);
       logCall(c, call, c.res.status);
     } catch (e) {
       const error = e instanceof AppError || e instanceof HttpError
@@ -214,10 +214,9 @@ async function filterResponse(
   c: Context<ApiEnv>,
   route: ApiKeyRoute,
   mask: Maskers,
-  call: Call,
 ): Promise<void> {
   // O ficheiro sai tal como a aplicação o serve; só os erros passam pelo filtro.
-  if (route.download && c.res.ok) return await recordDownload(c, route, call.patterns[0]);
+  if (route.download && c.res.ok) return await recordDownload(c);
   const body = await c.res.json();
   const status = c.res.status as 200;
   if (!c.res.ok) {
@@ -239,25 +238,14 @@ async function filterResponse(
 }
 
 // Antes de o ficheiro sair: se o registo falhar, a descarga é recusada.
-async function recordDownload(
-  c: Context<ApiEnv>,
-  route: ApiKeyRoute,
-  pattern: string,
-): Promise<void> {
-  const values = c.req.path.split("/");
-  const params = Object.fromEntries(
-    pattern.split("/").flatMap((part, i) =>
-      part.startsWith(":") ? [[part.slice(1), values[i]]] : []
-    ),
-  );
-  const { cid: _, attachmentId, ...parent } = params;
+async function recordDownload(c: Context<ApiEnv>): Promise<void> {
+  const served = c.get("servedAttachment");
+  if (!served) throw new Error("Descarga sem anexo servido pelo makeAttachmentManager");
   await postgres.query((db) =>
     db.insert(apiKeyDownload).values({
       condominiumId: c.get("condominiumId")!,
       actor: c.get("actor")!,
-      entityType: route.download!,
-      entityId: Object.values(parent)[0],
-      attachmentId,
+      ...served,
     })
   );
 }

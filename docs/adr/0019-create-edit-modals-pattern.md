@@ -55,8 +55,8 @@ mexer nessas páginas, sem conversão em massa.
 
 - **Filtros e barras de pesquisa.** Não são forms de mutação.
 - **Páginas em que editar é o próprio conteúdo.** Detalhe com edição inline
-  (`pages/documents/show.vto`, `pages/pathology/show.vto`) e página de gestão
-  (`pages/units/edit.vto`). Nestas entidades o modal serve só para criar.
+  (`pages/pathology/show.vto`) e página de gestão (`pages/units/edit.vto`). Nestas entidades o modal
+  serve só para criar.
 - **Confirmações** de ações destrutivas seguem o [ADR 0013](./0013-confirm-modal-global.md).
 
 ## Consequências

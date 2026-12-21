@@ -408,8 +408,15 @@ describe("cross-tenant: ids de A pedidos no condomínio B", () => {
   });
 
   it("assembleia: documento da ata de A recusado em B", async () => {
-    const { data: docA } = await client.admin.createDocument(
-      { title: `Ata A ${stamp}`, category: "minutes", isPublic: false },
+    const { data: folderA } = await client.admin.createDocumentFolder(
+      { name: `Atas A ${stamp}` },
+      { headers: A.hdr() },
+    );
+    const { data: docA } = await client.admin.uploadDocument(
+      folderA.id,
+      new TextEncoder().encode("%PDF-1.4\nata\n%%EOF\n"),
+      "Ata.pdf",
+      "application/pdf",
       { headers: A.hdr() },
     );
     const docId = String(docA.id);
@@ -468,7 +475,7 @@ describe("cross-tenant: ids de A pedidos no condomínio B", () => {
     try {
       await sqlExec(`UPDATE core.occupant SET user_id='${userId}' WHERE id='${B.occupants[0].id}'`);
       const auth = await loginAs(email, "test12345");
-      const url = `${BASE_URL}/v1/portal/condominiums/${B.condominium.id}/documents`;
+      const url = `${BASE_URL}/v1/portal/condominiums/${B.condominium.id}/document-folders`;
 
       const before = await fetch(url, { headers: auth });
       await before.body?.cancel();

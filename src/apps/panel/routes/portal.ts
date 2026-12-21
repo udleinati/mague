@@ -163,12 +163,11 @@ export function registerPortalRoutes(panelRouter: Hono): void {
   // ── Documentos públicos do condomínio (read-only) ─────────────────────
   panelRouter.get("/portal/c/:cid/u/:uid/documents", async (c) => {
     const { portalDocuments } = await import("../controllers/portal.ts");
-    const category = c.req.query("category");
-    return c.html(await portalDocuments({ category }));
+    return c.html(await portalDocuments({ folder: c.req.query("folder") }));
   });
-  panelRouter.get("/portal/c/:cid/u/:uid/documents/:id/attachments/:attachmentId", async (c) => {
-    const { portalDocumentAttachment } = await import("../controllers/portal.ts");
-    return await portalDocumentAttachment(c.req.param("id"), c.req.param("attachmentId"));
+  panelRouter.get("/portal/c/:cid/u/:uid/documents/:id/file", async (c) => {
+    const { portalDocumentFile } = await import("../controllers/portal.ts");
+    return await portalDocumentFile(c.req.param("id"));
   });
 
   // ── Patologias (read-only, scope condomínio) ────────────────────────

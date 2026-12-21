@@ -38,6 +38,9 @@ function fakeCtx(opts: FakeCtxOpts) {
       formData: () => Promise.resolve(opts.formData ?? new FormData()),
     },
     get: (k: string) => variables[k],
+    set: (k: string, v: unknown) => {
+      variables[k] = v;
+    },
     json: (data: unknown, status?: number) =>
       new Response(JSON.stringify(data), {
         status: status ?? 200,
@@ -272,14 +275,39 @@ Deno.test("manager.serve - getAttachmentById null → 404", async () => {
 Deno.test("manager.serve - sucesso devolve bytes + headers", async () => {
   const { deps, calls } = trackingDeps();
   const manager = makeAttachmentManager(baseConfig, deps);
-  const res = await manager.serve(
-    fakeCtx({ cid: "co_1", entityId: "ch_1", attachmentId: "cat_abc" }),
-    fakePostgres,
-  );
+  const ctx = fakeCtx({ cid: "co_1", entityId: "ch_1", attachmentId: "cat_abc" });
+  const res = await manager.serve(ctx, fakePostgres);
   assertEquals(res.status, 200);
   const body = new Uint8Array(await res.arrayBuffer());
   assertEquals(Array.from(body), [1, 2, 3, 4]);
   assertEquals((calls.headers[0] as { len: number }).len, 4);
+  // A descarga por API key regista o anexo que saiu, não o que vinha no endereço.
+  assertEquals(ctx.get("servedAttachment"), {
+    entityType: "charge",
+    entityId: "ch_1",
+    attachmentId: "cat_abc",
+  });
+});
+
+Deno.test("manager.serveSole - serve o único ficheiro da entidade, sem id de anexo", async () => {
+  const { deps, calls } = trackingDeps();
+  const manager = makeAttachmentManager(baseConfig, deps);
+  const ctx = fakeCtx({ cid: "co_1", entityId: "ch_1" });
+  const res = await manager.serveSole(ctx, fakePostgres);
+  assertEquals(res.status, 200);
+  assertEquals(calls.serve, [fakeAttachmentRow.storageKey]);
+  assertEquals(
+    (ctx.get("servedAttachment") as { attachmentId: string }).attachmentId,
+    "cat_abc",
+  );
+});
+
+Deno.test("manager.serveSole - entidade sem ficheiro → 404, e nada fica registado", async () => {
+  const { deps } = trackingDeps({ listAttachmentsForEntity: () => Promise.resolve([]) });
+  const manager = makeAttachmentManager(baseConfig, deps);
+  const ctx = fakeCtx({ cid: "co_1", entityId: "ch_1" });
+  await assertRejects(() => manager.serveSole(ctx, fakePostgres), AppError, "Anexo");
+  assertEquals(ctx.get("servedAttachment"), undefined);
 });
 
 Deno.test("manager.delete - softDeleteAttachment false → 404", async () => {

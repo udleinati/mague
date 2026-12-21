@@ -60,10 +60,10 @@ No fim do template da página (antes do `{{ /layout }}` do layout):
 
 ```vto
 {{ include "partials/danger_zone.vto" {
-  entityName: "documento",
-  entityLabel: document.title,
-  actionUrl: "/admin/c/" + currentCondominiumId + "/documents/" + document.id + "/delete",
-  confirmBody: "Apaga o documento " + document.title + " e os anexos associados.",
+  entityName: "pasta",
+  entityLabel: folder.name,
+  actionUrl: "/admin/c/" + currentCondominiumId + "/documents/folders/" + folder.id + "/delete",
+  confirmBody: "Apaga a pasta " + folder.name + ", que está vazia.",
   currentUser,
 } }}
 ```
@@ -136,9 +136,9 @@ O typed-match fora da Zona perigosa é uma funcionalidade geral do modal: a pala
 
 - [`partials/danger_zone.vto`](../../src/apps/panel/templates/partials/danger_zone.vto) - partial
   canónico.
-- [`pages/documents/show.vto`](../../src/apps/panel/templates/pages/documents/show.vto) -
-  eliminação; [`pages/charges/show.vto`](../../src/apps/panel/templates/pages/charges/show.vto) -
-  cancelamento.
+- [`pages/documents/folder.vto`](../../src/apps/panel/templates/pages/documents/folder.vto) -
+  eliminação (só com a pasta vazia);
+  [`pages/charges/show.vto`](../../src/apps/panel/templates/pages/charges/show.vto) - cancelamento.
 - [`layouts/admin.vto`](../../src/apps/panel/templates/layouts/admin.vto) - modal de confirmação
   (modo danger, atribuição, typed-match).
 - [ADR 0011](./0011-actor-snapshot-convention.md) - audit columns que recebem o snapshot do ator.

@@ -1,75 +1,46 @@
-// Builders de queries para `core.document` (callbacks Drizzle relational).
-// Pure, testáveis sem HTTP/DB. Invariantes: multi-tenant + soft-delete sempre;
-// scope "all" (admin) sem flag de visibilidade, "public" (portal) força
-// is_public=true. Em scope="public", `isPublic` no opts é IGNORADO
-// (anti-vazamento de filtros admin).
+// Regras puras dos documentos: visibilidade das pastas (padrão ADR 0003), o nome que um ficheiro
+// enviado recebe e a ordem das listas.
 
-import type { DocumentCategory } from "$api/libs/postgres/schemas/document.ts";
+export type FolderScope = "all" | "public";
 
-export type DocumentScope = "all" | "public";
-
-export interface DocumentListFilters {
-  condominiumId: string;
-  scope: DocumentScope;
-  category?: DocumentCategory | null;
-  /** Só aplicado quando scope="all". Em scope="public" é silenciosamente ignorado. */
-  isPublic?: boolean | null;
-}
-
-export interface DocumentDetailFilters {
-  documentId: string;
-  condominiumId: string;
-  scope: DocumentScope;
-}
-
-// Tipo "loose" do Drizzle ops/columns para o callback (forma estrutural basta).
 // deno-lint-ignore no-explicit-any
 type DrizzleOps = any;
 // deno-lint-ignore no-explicit-any
 type DrizzleColumns = any;
 
-/** Where-callback para `findMany` em listagens de documentos. */
-export function buildDocumentListWhere(opts: DocumentListFilters) {
-  return (d: DrizzleColumns, ops: DrizzleOps) => {
-    const filters = [
-      ops.eq(d.condominiumId, opts.condominiumId),
-      ops.isNull(d.deletedAt),
-    ];
-
-    // Scope-driven visibility.
-    if (opts.scope === "public") {
-      filters.push(ops.eq(d.isPublic, true));
-    } else if (opts.isPublic === true || opts.isPublic === false) {
-      filters.push(ops.eq(d.isPublic, opts.isPublic));
-    }
-
-    if (opts.category) {
-      filters.push(ops.eq(d.category, opts.category));
-    }
-
+/** Where-callback das pastas: tenant + soft-delete sempre; scope="public" só pastas públicas. */
+export function buildFolderWhere(
+  opts: { condominiumId: string; scope: FolderScope; folderId?: string },
+) {
+  return (e: DrizzleColumns, ops: DrizzleOps) => {
+    const filters = [ops.eq(e.condominiumId, opts.condominiumId), ops.isNull(e.deletedAt)];
+    if (opts.folderId) filters.push(ops.eq(e.id, opts.folderId));
+    if (opts.scope === "public") filters.push(ops.eq(e.isPublic, true));
     return ops.and(...filters);
   };
 }
 
-/** Where-callback para `findFirst` no detalhe de um documento. */
-export function buildDocumentDetailWhere(opts: DocumentDetailFilters) {
-  return (d: DrizzleColumns, ops: DrizzleOps) => {
-    const filters = [
-      ops.eq(d.id, opts.documentId),
-      ops.eq(d.condominiumId, opts.condominiumId),
-      ops.isNull(d.deletedAt),
-    ];
-    if (opts.scope === "public") {
-      filters.push(ops.eq(d.isPublic, true));
-    }
-    return ops.and(...filters);
-  };
+const collator = new Intl.Collator("pt", { numeric: true, sensitivity: "base" });
+
+/** "Ata_29.pdf" → "Ata 29": sem extensão e com `_` como espaço. */
+export function documentNameFromFilename(filename: string): string {
+  const base = filename.replace(/\.[^./\\]{1,8}$/, "");
+  return base.replace(/[_\s]+/g, " ").trim().slice(0, 255) || "Documento";
 }
 
-/** Order-by canónico para listagens (mais recente primeiro pela data oficial). */
-export function buildDocumentListOrderBy() {
-  return (d: DrizzleColumns, ops: DrizzleOps) => [
-    ops.desc(d.publishedAt),
-    ops.desc(d.createdAt),
-  ];
+/** Por nome, como se lê: "Atas" antes de "Plantas", "Ata 9" antes de "Ata 10". */
+export function sortFolders<T extends { name: string }>(folders: T[]): T[] {
+  return [...folders].sort((a, b) => collator.compare(a.name, b.name));
+}
+
+/** O mais recente primeiro; os sem data no fim, por nome. */
+export function sortDocuments<T extends { name: string; date: string | null }>(docs: T[]): T[] {
+  return [...docs].sort((a, b) => {
+    if (a.date !== b.date) {
+      if (a.date === null) return 1;
+      if (b.date === null) return -1;
+      return a.date < b.date ? 1 : -1;
+    }
+    return collator.compare(a.name, b.name);
+  });
 }

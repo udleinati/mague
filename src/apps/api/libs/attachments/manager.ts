@@ -75,6 +75,8 @@ export interface AttachmentManager {
   upload: (ctx: Context, postgres: Postgres) => Promise<Response>;
   /** GET /<parent>/:id/attachments/:attachmentId  → bytes + headers */
   serve: (ctx: Context, postgres: Postgres) => Promise<Response>;
+  /** GET /<parent>/:id/file  → bytes do único anexo da entidade (documento = 1 ficheiro) */
+  serveSole: (ctx: Context, postgres: Postgres) => Promise<Response>;
   /** DELETE /<parent>/:id/attachments/:attachmentId  → 204 */
   delete: (ctx: Context, postgres: Postgres) => Promise<Response>;
 }
@@ -108,6 +110,30 @@ export function makeAttachmentManager<T>(
     }
     findEntityOrFail(entity, config.entityNamePT);
     return { cid, entityId };
+  }
+
+  async function respondWithBytes(
+    ctx: Context,
+    att: AttachmentSelect | null | undefined,
+  ): Promise<Response> {
+    if (!att) {
+      throw new AppError({
+        message: "Anexo não encontrado",
+        statusCode: STATUS_CODE.NotFound,
+        code: "NOT_FOUND",
+      });
+    }
+    // O que a descarga por API key regista (ADR 0042).
+    ctx.set("servedAttachment", {
+      entityType: config.entityType,
+      entityId: att.entityId,
+      attachmentId: att.id,
+    });
+    const bytes = await deps.serveAttachmentBytes(att.storageKey);
+    return new Response(bytes as unknown as BodyInit, {
+      status: STATUS_CODE.OK,
+      headers: deps.serveHeaders(att, bytes.byteLength),
+    });
   }
 
   return {
@@ -164,18 +190,18 @@ export function makeAttachmentManager<T>(
         entityId,
         attachmentId,
       });
-      if (!att) {
-        throw new AppError({
-          message: "Anexo não encontrado",
-          statusCode: STATUS_CODE.NotFound,
-          code: "NOT_FOUND",
-        });
-      }
-      const bytes = await deps.serveAttachmentBytes(att.storageKey);
-      return new Response(bytes as unknown as BodyInit, {
-        status: STATUS_CODE.OK,
-        headers: deps.serveHeaders(att, bytes.byteLength),
+      return await respondWithBytes(ctx, att);
+    },
+
+    serveSole: async (ctx, postgres) => {
+      const { cid, entityId } = await readAndCheckOwnership(ctx, postgres);
+      const [att] = await deps.listAttachmentsForEntity({
+        postgres,
+        condominiumId: cid,
+        entityType: config.entityType,
+        entityId,
       });
+      return await respondWithBytes(ctx, att);
     },
 
     delete: async (ctx, postgres) => {

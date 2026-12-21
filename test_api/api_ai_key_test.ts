@@ -276,12 +276,16 @@ async function seedTenant(label: string, text: string): Promise<Tenant> {
     proxyHolderExternalName: SUPPLIER_CONTACT,
   });
   await post(`/assemblies/${ids.assemblyId}/attachments`, fileForm());
-  ids.documentId = await post("/documents", {
-    title: `Documento ${text}`,
-    description: `Entregue por ${PERSON.name}`,
-    category: "other",
+  ids.folderId = await post("/document-folders", {
+    name: `Pasta ${text}`,
+    note: `Arrumada por ${PERSON.name}`,
   });
-  await post(`/documents/${ids.documentId}/attachments`, fileForm());
+  ids.documentId = await post(`/document-folders/${ids.folderId}/documents`, fileForm());
+  const named = await call("PATCH", condo(cid, `/documents/${ids.documentId}`), session, {
+    name: `Documento ${text}`,
+    note: `Entregue por ${PERSON.name}`,
+  });
+  assert(named.status < 300, `nome do documento: ${named.status} ${named.text}`);
   await post(`/units/${ids.unitId}/payment-plans`, {
     notes: "50 euros por mês",
     internalNotes: `Combinado com ${PERSON.name}`,
@@ -453,10 +457,16 @@ describe("API key para IA", () => {
       const files = await call("GET", condo(a.cid, list), bearer(read.key));
       assertEquals(files.body.data.map((f: { filename: string }) => f.filename), [FILE_NAME]);
     }
-    const doc = await call("GET", condo(a.cid, `/documents/${a.ids.documentId}`), bearer(read.key));
-    assertEquals(doc.body.data.attachments.map((f: { filename: string }) => f.filename), [
+    const folder = await call(
+      "GET",
+      condo(a.cid, `/document-folders/${a.ids.folderId}`),
+      bearer(read.key),
+    );
+    assertEquals(folder.body.data.documents.map((d: { filename: string }) => d.filename), [
       FILE_NAME,
     ]);
+    const doc = await call("GET", condo(a.cid, `/documents/${a.ids.documentId}`), bearer(read.key));
+    assertEquals(doc.body.data.filename, FILE_NAME);
   });
 
   it("as keys descarregam o ficheiro inteiro, da própria API, e cada descarga fica registada", async () => {
@@ -467,13 +477,16 @@ describe("API key para IA", () => {
     const name = "Ata_n_1_assembleia_2009.pdf";
     const sent = await call(
       "POST",
-      condo(a.cid, `/documents/${a.ids.documentId}/attachments`),
+      condo(a.cid, `/document-folders/${a.ids.folderId}/documents`),
       a.session,
       fileForm(pdf, name, "application/pdf"),
     );
     assert(sent.status < 300, sent.text);
-    const attachmentId = sent.body.data.id as string;
-    const path = condo(a.cid, `/documents/${a.ids.documentId}/attachments/${attachmentId}`);
+    const documentId = sent.body.data.id as string;
+    assertEquals(sent.body.data.name, "Ata n 1 assembleia 2009");
+    const attachmentId = await sqlExec(`SELECT id FROM core.attachment
+      WHERE entity_type = 'document' AND entity_id = '${documentId}' AND deleted_at IS NULL`);
+    const path = condo(a.cid, `/documents/${documentId}/file`);
     const sha = async (bytes: Uint8Array<ArrayBuffer>) =>
       Buffer.from(await crypto.subtle.digest("SHA-256", bytes)).toString("hex");
     // Sem seguir redireções: um 302 para o armazenamento passava despercebido.
@@ -500,12 +513,8 @@ describe("API key para IA", () => {
 
     for (const key of [read, write]) {
       await resetCalls(key.id);
-      const detail = await call(
-        "GET",
-        condo(a.cid, `/documents/${a.ids.documentId}`),
-        bearer(key.key),
-      );
-      const file = detail.body.data.attachments.find((f: { id: string }) => f.id === attachmentId);
+      const detail = await call("GET", condo(a.cid, `/documents/${documentId}`), bearer(key.key));
+      const file = detail.body.data;
       assertEquals([file.filename, file.mimeType, file.fileSize], [
         name,
         "application/pdf",
@@ -527,6 +536,7 @@ describe("API key para IA", () => {
       assertEquals(await sha(viaSession.bytes), await sha(pdf));
     }
 
+    // Regista o ficheiro que saiu, mesmo sem o id dele no endereço.
     const rows = JSON.parse(
       await sqlExec(`SELECT json_agg(r ORDER BY id)::text FROM (
       SELECT id, condominium_id, entity_type, entity_id, attachment_id,
@@ -540,7 +550,7 @@ describe("API key para IA", () => {
         id: undefined,
         condominium_id: a.cid,
         entity_type: "document",
-        entity_id: a.ids.documentId,
+        entity_id: documentId,
         attachment_id: attachmentId,
         user_id: a.userId,
         api_key_id: key.id,
@@ -571,41 +581,23 @@ describe("API key para IA", () => {
       );
     }
 
-    // Ficheiro de outro condomínio, ou de outro registo do mesmo: 404 como um que não existe.
+    // Documento de outro condomínio, ou id de outro registo: 404 como um que não existe.
     await resetCalls(read.id);
-    const [otherFile] = (await call(
-      "GET",
-      condo(b.cid, `/documents/${b.ids.documentId}`),
-      b.session,
-    )).body.data.attachments;
-    const [assemblyFile] = (await call(
-      "GET",
-      condo(a.cid, `/assemblies/${a.ids.assemblyId}/attachments`),
-      bearer(read.key),
-    )).body.data;
-    const unknown = await call(
-      "GET",
-      condo(a.cid, `/documents/${a.ids.documentId}/attachments/nao_existe`),
-      bearer(read.key),
-    );
+    const unknown = await call("GET", condo(a.cid, "/documents/nao_existe/file"), bearer(read.key));
     assertEquals([unknown.status, unknown.body.error.code], [404, "NOT_FOUND"]);
-    for (const wrong of [otherFile.id, assemblyFile.id]) {
-      const r = await call(
-        "GET",
-        condo(a.cid, `/documents/${a.ids.documentId}/attachments/${wrong}`),
-        bearer(read.key),
-      );
+    for (const wrong of [b.ids.documentId, a.ids.assemblyId]) {
+      const r = await call("GET", condo(a.cid, `/documents/${wrong}/file`), bearer(read.key));
       assertEquals(r.text, unknown.text);
     }
     const otherCondo = await call(
       "GET",
-      condo(b.cid, `/documents/${b.ids.documentId}/attachments/${otherFile.id}`),
+      condo(b.cid, `/documents/${b.ids.documentId}/file`),
       bearer(read.key),
     );
     assertEquals([otherCondo.status, otherCondo.body.error.code], [404, "NOT_FOUND"]);
     assertEquals(
-      await sqlExec(`SELECT count(*) FROM audit.api_key_download
-        WHERE attachment_id IN ('${otherFile.id}', 'nao_existe')`),
+      await sqlExec(`SELECT count(*) FROM audit.api_key_download WHERE entity_type = 'document'
+        AND entity_id IN ('${b.ids.documentId}', '${a.ids.assemblyId}', 'nao_existe')`),
       "0",
       "uma descarga recusada não fica registada",
     );
@@ -620,7 +612,7 @@ describe("API key para IA", () => {
     await panel.body?.cancel();
     const cookie = (panel.headers.get("set-cookie") ?? "").match(/token=([^;]+)/)![1];
     const viaPanel = await download(
-      `${PANEL_URL}/admin/c/${a.cid}/documents/${a.ids.documentId}/attachments/${attachmentId}`,
+      `${PANEL_URL}/admin/c/${a.cid}/documents/${documentId}/file`,
       { Cookie: `token=${cookie}` },
     );
     assertEquals(viaPanel.res.status, 200);
@@ -630,7 +622,7 @@ describe("API key para IA", () => {
     assertEquals(await sha(viaPanel.bytes), await sha(pdf));
     assertEquals(await logged(), "2");
 
-    const removed = await call("DELETE", path, a.session);
+    const removed = await call("DELETE", condo(a.cid, `/documents/${documentId}`), a.session);
     assert(removed.status < 300, removed.text);
   });
 
@@ -641,22 +633,21 @@ describe("API key para IA", () => {
     // A aplicação aceita até 20 MB: o ficheiro entra por uma API com o limite mais alto, a
     // guardar onde a API dos testes lê.
     const bucket = (await docker("exec", "mague-api", "printenv", "S3_BUCKET")).trim();
-    let attachmentId = "";
+    let documentId = "";
     await withApi(3974, { UPLOAD_MAX_MB: "30", S3_BUCKET: bucket }, async (url) => {
       const sent = await call(
         "POST",
-        condo(a.cid, `/documents/${a.ids.documentId}/attachments`),
+        condo(a.cid, `/document-folders/${a.ids.folderId}/documents`),
         a.session,
         fileForm(pdf, "Ata grande.pdf", "application/pdf"),
         url,
       );
       assert(sent.status < 300, sent.text);
-      attachmentId = sent.body.data.id;
+      documentId = sent.body.data.id;
     });
-    const path = condo(a.cid, `/documents/${a.ids.documentId}/attachments/${attachmentId}`);
     await resetCalls(read.id);
     const started = Date.now();
-    const res = await fetch(`${BASE_URL}${path}`, {
+    const res = await fetch(`${BASE_URL}${condo(a.cid, `/documents/${documentId}/file`)}`, {
       headers: bearer(read.key),
       redirect: "manual",
     });
@@ -666,7 +657,7 @@ describe("API key para IA", () => {
     assertEquals(bytes.length, pdf.length);
     assertEquals(Buffer.compare(Buffer.from(bytes), Buffer.from(pdf)), 0);
     assert(Date.now() - started < 30_000, `${Date.now() - started} ms`);
-    const removed = await call("DELETE", path, a.session);
+    const removed = await call("DELETE", condo(a.cid, `/documents/${documentId}`), a.session);
     assert(removed.status < 300, removed.text);
   });
 

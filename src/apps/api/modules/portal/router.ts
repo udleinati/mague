@@ -49,8 +49,8 @@ import {
 import { saveOccupantNif } from "./save_occupant_nif.ts";
 import { saveOccupantProfile } from "./save_occupant_profile.ts";
 import { saveReceiveReceipts } from "./save_receive_receipts.ts";
-import { portalListDocuments } from "./document.ts";
-import { portalServeDocumentAttachmentHandler } from "./document_attachments.ts";
+import { portalListDocumentFolders } from "./document.ts";
+import { portalServeDocumentFileHandler } from "./document_attachments.ts";
 import { portalGetPathology, portalListPathologies } from "./pathology.ts";
 import { portalServePathologyAttachmentHandler } from "./pathology_attachments.ts";
 import {
@@ -75,7 +75,7 @@ portalRoutes.use("/condominiums/:cid/assemblies/*", requirePortalAccessToCondo()
 portalRoutes.use("/condominiums/:cid/budgets/*", requirePortalAccessToCondo());
 portalRoutes.use("/condominiums/:cid/bank_accounts", requirePortalAccessToCondo());
 portalRoutes.use("/condominiums/:cid/inspection-items", requirePortalAccessToCondo());
-portalRoutes.use("/condominiums/:cid/documents", requirePortalAccessToCondo());
+portalRoutes.use("/condominiums/:cid/document-folders", requirePortalAccessToCondo());
 portalRoutes.use("/condominiums/:cid/documents/*", requirePortalAccessToCondo());
 portalRoutes.use("/condominiums/:cid/pathologies", requirePortalAccessToCondo());
 portalRoutes.use("/condominiums/:cid/pathologies/*", requirePortalAccessToCondo());
@@ -248,11 +248,14 @@ portalRoutes.post(
   (c) => saveReceiveReceipts(c, postgres),
 );
 
-// Documentos públicos (read-only, só is_public=true): lista + descarrega anexos.
-portalRoutes.get("/condominiums/:cid/documents", (c) => portalListDocuments(c, postgres));
+// Documentos das pastas públicas (read-only): pastas com os documentos + descarrega o ficheiro.
 portalRoutes.get(
-  "/condominiums/:cid/documents/:documentId/attachments/:attachmentId",
-  (c) => portalServeDocumentAttachmentHandler(c, postgres),
+  "/condominiums/:cid/document-folders",
+  (c) => portalListDocumentFolders(c, postgres),
+);
+portalRoutes.get(
+  "/condominiums/:cid/documents/:documentId/file",
+  (c) => portalServeDocumentFileHandler(c, postgres),
 );
 
 // Patologias públicas do edifício (ADR 0024: status != 'draft'). Read-only.
