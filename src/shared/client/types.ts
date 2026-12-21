@@ -234,7 +234,6 @@ export interface InspectionAttachment {
   mimeType: string;
   fileSize: number;
   createdAt: string;
-  createdBy: { id: string; email: string | null; ip: string | null } | null;
 }
 
 // ─── Tickets ────────────────────────────────────────────────────────────
@@ -775,31 +774,51 @@ export interface SkippedReceipt {
   skippedByName: string | null;
 }
 
+export type InspectionItemStatus = "inactive" | "missing" | "ok" | "due_soon" | "expired";
+
 export interface Inspection {
   id: string;
-  condominiumId: string;
   /** Identificador humano per-condomínio: I001..IZZZ (ADR 0023). */
   code: string | null;
-  category: string;
-  description: string;
-  lastDoneDate: string | null;
+  inspectionItemId: string;
+  doneDate: string;
+  validityMonths: number;
+  /** doneDate + validityMonths, calculada pela BD. */
   validUntil: string;
-  notifyDaysBefore: number;
-  notes: string | null;
-  /** Fornecedor que realiza a inspeção (FK opcional). `supplier` é o subset
-   *  resolvido server-side; null quando não há fornecedor associado. */
   supplierId: string | null;
   supplier: { id: string; name: string; nif: string | null } | null;
-  /** Quando false, não conta para o badge nem aparece no portal. Linha
-   *  continua na lista admin. */
-  isActive: boolean;
-  /** Calculado a partir das datas + isActive - não persistido. */
-  status: "inactive" | "ok" | "due_soon" | "expired" | null;
-  /** N anexos (1:N). Aceita qualquer mime type. */
+  notes: string | null;
+  /** Vazio na listagem de itens; preenchido no detalhe. */
   attachments: InspectionAttachment[];
   createdAt: string;
   updatedAt: string;
-  createdBy: { id: string; email: string | null; ip: string | null } | null;
-  updatedBy: { id: string; email: string | null; ip: string | null } | null;
-  deletedBy: { id: string; email: string | null; ip: string | null } | null;
+}
+
+/** O que se inspeciona ("Extintores"). O estado vem da inspeção atual (a mais recente). */
+export interface InspectionItem {
+  id: string;
+  condominiumId: string;
+  name: string;
+  /** Periodicidade por omissão das inspeções novas. */
+  validityMonths: number;
+  notifyDaysBefore: number;
+  notes: string | null;
+  /** Quando false, não conta para o badge nem aparece no portal. */
+  isActive: boolean;
+  status: InspectionItemStatus;
+  /** Dias até ao fim da validade da inspeção atual (negativo = vencida). */
+  daysLeft: number | null;
+  current: Inspection | null;
+  /** Só no detalhe: todas as inspeções, mais recente primeiro. */
+  inspections?: Inspection[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PortalInspectionItem {
+  id: string;
+  name: string;
+  status: InspectionItemStatus;
+  daysLeft: number | null;
+  current: { doneDate: string; validUntil: string; supplierName: string | null } | null;
 }

@@ -1,47 +1,57 @@
--- 013_inspections.sql - inspeções periódicas por condomínio.
+-- 013_inspections.sql - itens de inspeção e inspeções por condomínio.
 --
--- 5 categorias × 5 condos = 25 inspeções. Cada com `valid_until` no
--- futuro próximo (alguns vencidos, alguns OK, alguns due_soon) - útil
+-- 5 itens × 5 condos, cada um com uma inspeção de 12 meses que vence em datas
+-- diferentes (vencida, a renovar, em ordem) e um 6.º item sem inspeção - útil
 -- para testar o badge de alertas.
 
 DO $$
 DECLARE
   c_idx int;
   i int;
-  cats text[] := ARRAY['fire_extinguisher', 'fire_detection', 'elevator', 'gas', 'electricity'];
-  descs text[] := ARRAY[
-    'Inspeção anual de extintores',
-    'Manutenção do sistema de deteção de incêndio',
-    'Inspeção bienal do elevador',
-    'Inspeção da rede de gás',
-    'Inspeção da instalação elétrica'
+  names text[] := ARRAY[
+    'Extintores',
+    'Sistema de deteção de incêndio',
+    'Elevador',
+    'Instalação de gás',
+    'Instalação elétrica'
   ];
-  -- Validade calculada para diversificar status:
-  --   1ª: vencida (-30d)
-  --   2ª: due_soon (+15d)
-  --   3ª: ok (+90d)
-  --   4ª: ok (+180d)
-  --   5ª: ok (+270d)
+  -- Fim da validade, em dias a partir de hoje:
+  --   1º: vencido (-30d)
+  --   2º: a renovar (+15d)
+  --   3º a 5º: em ordem (+90d, +180d, +270d)
   validity_offset int[] := ARRAY[-30, 15, 90, 180, 270];
+  actor jsonb := jsonb_build_object('id', 'u_super', 'email', 'super@mague.pt', 'ip', NULL);
 BEGIN
   FOR c_idx IN 1..5 LOOP
     FOR i IN 1..5 LOOP
+      INSERT INTO core.inspection_item (
+        id, condominium_id, name, validity_months, notify_days_before, is_active, created_by
+      )
+      VALUES (
+        'insp_item_max_' || c_idx || '_' || i, 'condo_max_' || c_idx, names[i], 12, 30, true, actor
+      )
+      ON CONFLICT (id) DO NOTHING;
+
       INSERT INTO core.inspection (
-        id, condominium_id, category, description, valid_until,
-        last_done_date, notify_days_before, is_active, created_by
+        id, condominium_id, inspection_item_id, done_date, validity_months, created_by
       )
       VALUES (
         'insp_max_' || c_idx || '_' || i,
         'condo_max_' || c_idx,
-        cats[i],
-        descs[i],
-        CURRENT_DATE + (validity_offset[i] || ' days')::interval,
-        CURRENT_DATE - INTERVAL '11 months',
-        30,
-        true,
-        jsonb_build_object('id', 'u_super', 'email', 'super@mague.pt', 'ip', NULL)
+        'insp_item_max_' || c_idx || '_' || i,
+        (CURRENT_DATE + validity_offset[i] - INTERVAL '12 months')::date,
+        12,
+        actor
       )
       ON CONFLICT (id) DO NOTHING;
     END LOOP;
+
+    INSERT INTO core.inspection_item (
+      id, condominium_id, name, validity_months, notify_days_before, is_active, created_by
+    )
+    VALUES (
+      'insp_item_max_' || c_idx || '_6', 'condo_max_' || c_idx, 'Pára-raios', 24, 30, true, actor
+    )
+    ON CONFLICT (id) DO NOTHING;
   END LOOP;
 END $$;

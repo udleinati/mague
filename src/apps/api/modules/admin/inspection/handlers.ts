@@ -5,18 +5,28 @@ import type { Context } from "hono";
 import { STATUS_CODE } from "@std/http";
 import { Postgres } from "$api/libs/postgres/postgres.ts";
 import { schema } from "$api/libs/postgres/schemas/mod.ts";
+import { byIdInCondo } from "$api/libs/shared/by_id_in_condo.ts";
 import { requireCondominiumId } from "$api/libs/shared/require_condominium.ts";
 import { requireCondoAdmin } from "$api/libs/shared/require_condo_admin.ts";
 import { requireParam } from "$api/libs/shared/require_param.ts";
 import { findEntityOrFail } from "$api/libs/shared/find_entity.ts";
-import { byIdInCondo } from "$api/libs/shared/by_id_in_condo.ts";
 import { dtoValidator } from "$api/libs/shared/dto_validator.ts";
 import { assertOwnership } from "$api/libs/shared/assert_ownership.ts";
 import { AppError } from "$api/libs/error/app_error.ts";
 import { requireActor } from "$api/middleware/api_auth.ts";
 import { getObject } from "$api/libs/storage/s3.ts";
-import { inspectionCreateSchema, inspectionUpdateSchema } from "$api/libs/model/inspection.ts";
-import { formatInspectionForResponse, INSPECTION_PROJECTION } from "./_projection.ts";
+import {
+  inspectionCreateSchema,
+  inspectionItemCreateSchema,
+  inspectionItemUpdateSchema,
+  inspectionUpdateSchema,
+} from "$api/libs/model/inspection.ts";
+import {
+  formatInspectionForResponse,
+  formatInspectionItemForPortal,
+  formatInspectionItemForResponse,
+  type InspectionItemStatus,
+} from "./_projection.ts";
 import {
   safeAttachmentServeHeaders,
   validateAttachmentMime,
@@ -25,211 +35,240 @@ import {
   addAttachment,
   countInspectionAlerts,
   createInspection,
+  createInspectionItem,
+  findInspectionOrFail,
+  findItemOrFail,
   listAttachmentsFor,
-  listInspections,
-  setInspectionActive,
+  loadInspectionItems,
   softDeleteInspection,
   softDeleteInspectionAttachment,
+  softDeleteInspectionItem,
   updateInspection,
+  updateInspectionItem,
 } from "./_helpers.ts";
 
 import { env } from "$config/env.ts";
 const MAX_FILE_SIZE = env.upload.maxFileSizeBytes;
 
-// ─── GET /v1/admin/condominiums/:cid/inspections ─────────────────────────────
-export const listInspectionsHandler = async (ctx: Context, postgres: Postgres) => {
+const STATUSES = new Set<InspectionItemStatus>([
+  "ok",
+  "due_soon",
+  "expired",
+  "missing",
+  "inactive",
+]);
+
+function adminContext(ctx: Context): string | undefined {
   const cid = requireCondominiumId(ctx);
   if (!cid) return;
   requireCondoAdmin(ctx, { action: "aceder a inspeções" });
+  return cid;
+}
 
-  const category = ctx.req.query("category");
-  const status = ctx.req.query("status");
-  const lite = ctx.req.query("lite") === "1" || ctx.req.query("lite") === "true";
-  const validStatus =
-    (status === "ok" || status === "due_soon" || status === "expired" || status === "inactive")
-      ? status
-      : undefined;
+/** Item com histórico e anexos, como o devolve o detalhe. */
+async function itemResponse(postgres: Postgres, cid: string, itemId: string) {
+  const { items, inspectionsByItem, attachmentsByInspection } = await loadInspectionItems(
+    postgres,
+    cid,
+    { itemId, withAttachments: true },
+  );
+  const item = findEntityOrFail(items[0], "Item de inspeção");
+  return formatInspectionItemForResponse(
+    item,
+    inspectionsByItem.get(item.id) ?? [],
+    attachmentsByInspection,
+    { withHistory: true },
+  );
+}
 
-  const rows = await listInspections(postgres, cid, {
-    category,
-    status: validStatus,
-  }, { withAttachments: !lite, withSupplier: !lite });
-  const data = rows.map((r) => formatInspectionForResponse(r, r.attachments));
+/** Uma inspeção com empresa e anexos. */
+async function inspectionResponse(postgres: Postgres, cid: string, inspectionId: string) {
+  const row = await postgres.query((db) =>
+    db.query.inspection.findFirst({
+      where: byIdInCondo(schema.inspection, inspectionId, cid),
+      with: { supplier: { columns: { id: true, name: true, nif: true } } },
+    })
+  );
+  const inspection = findEntityOrFail(row, "Inspeção");
+  return formatInspectionForResponse(
+    inspection,
+    await listAttachmentsFor(postgres, cid, inspectionId),
+  );
+}
+
+// ─── GET /v1/admin/condominiums/:cid/inspection-items ────────────────────────
+export const listInspectionItemsHandler = async (ctx: Context, postgres: Postgres) => {
+  const cid = adminContext(ctx);
+  if (!cid) return;
+
+  const status = ctx.req.query("status") as InspectionItemStatus | undefined;
+  const { items, inspectionsByItem } = await loadInspectionItems(postgres, cid);
+  const data = items
+    .map((it) => formatInspectionItemForResponse(it, inspectionsByItem.get(it.id) ?? []))
+    .filter((it) => !status || !STATUSES.has(status) || it.status === status);
   return ctx.json({ data });
 };
 
-// ─── GET /v1/admin/condominiums/:cid/inspections/portal ─────────────────────
-// Subset público (só is_active=true) para o condómino. Sem admin role: qualquer
-// member do condo pode ler.
-export const listPortalInspectionsHandler = async (ctx: Context, postgres: Postgres) => {
+// ─── GET /v1/admin/condominiums/:cid/inspection-items/portal ─────────────────
+// Só itens ativos, para o condómino. Sem admin role: qualquer member do condo pode ler.
+export const listPortalInspectionItemsHandler = async (ctx: Context, postgres: Postgres) => {
   const cid = requireCondominiumId(ctx);
   if (!cid) return;
 
-  const rows = await listInspections(postgres, cid, { onlyActive: true });
-  const data = rows.map((r) => formatInspectionForResponse(r, r.attachments));
+  const { items, inspectionsByItem } = await loadInspectionItems(postgres, cid, {
+    onlyActive: true,
+  });
+  const data = items.map((it) =>
+    formatInspectionItemForPortal(it, inspectionsByItem.get(it.id) ?? [])
+  );
   return ctx.json({ data });
 };
 
-// ─── GET /v1/admin/condominiums/:cid/inspections/alerts/count ────────────────
+// ─── GET /v1/admin/condominiums/:cid/inspection-items/alerts/count ───────────
 export const countAlertsHandler = async (ctx: Context, postgres: Postgres) => {
-  const cid = requireCondominiumId(ctx);
+  const cid = adminContext(ctx);
   if (!cid) return;
-  requireCondoAdmin(ctx, { action: "aceder a inspeções" });
-
   const count = await countInspectionAlerts(postgres, cid);
   return ctx.json({ data: { count } });
 };
 
-// ─── GET /v1/admin/condominiums/:cid/inspections/:id ─────────────────────────
-export const retrieveInspectionHandler = async (ctx: Context, postgres: Postgres) => {
-  const cid = requireCondominiumId(ctx);
+// ─── GET /v1/admin/condominiums/:cid/inspection-items/:itemId ────────────────
+export const retrieveInspectionItemHandler = async (ctx: Context, postgres: Postgres) => {
+  const cid = adminContext(ctx);
   if (!cid) return;
-  requireCondoAdmin(ctx, { action: "aceder a inspeções" });
-
-  const id = ctx.req.param("inspectionId");
-  const r = await postgres.query((db) =>
-    db.query.inspection.findFirst({
-      where: byIdInCondo(schema.inspection, id!, cid),
-      ...INSPECTION_PROJECTION,
-    })
-  );
-  const inspection = findEntityOrFail(r, "Inspeção");
-  const attachments = await listAttachmentsFor(postgres, inspection.id);
-  return ctx.json({ data: formatInspectionForResponse(inspection, attachments) });
+  const itemId = requireParam(ctx, "itemId");
+  return ctx.json({ data: await itemResponse(postgres, cid, itemId) });
 };
 
-// ─── POST /v1/admin/condominiums/:cid/inspections ────────────────────────────
-export const createInspectionHandler = async (ctx: Context, postgres: Postgres) => {
-  const cid = requireCondominiumId(ctx);
+// ─── POST /v1/admin/condominiums/:cid/inspection-items ───────────────────────
+export const createInspectionItemHandler = async (ctx: Context, postgres: Postgres) => {
+  const cid = adminContext(ctx);
   if (!cid) return;
-  requireCondoAdmin(ctx, { action: "aceder a inspeções" });
-
   const actor = requireActor(ctx);
 
-  const dto = await dtoValidator(inspectionCreateSchema, await ctx.req.json());
-  await assertOwnership(postgres, dto, cid, { supplier: "supplierId" });
-
-  const created = await createInspection(postgres, {
+  const dto = await dtoValidator(inspectionItemCreateSchema, await ctx.req.json());
+  const created = await createInspectionItem(postgres, {
     condominiumId: cid,
     actor,
     data: dto,
-    // Ativa aparece aos condóminos: a de uma IA espera pela administração (ADR 0042).
+    // Ativo aparece aos condóminos: o de uma IA espera pela administração (ADR 0042).
     isActive: !ctx.get("apiKeyId"),
   });
   return ctx.json(
-    { data: formatInspectionForResponse(created, []) },
+    { data: formatInspectionItemForResponse(created, [], new Map(), { withHistory: true }) },
     STATUS_CODE.Created,
   );
 };
 
-// ─── PATCH /v1/admin/condominiums/:cid/inspections/:id ───────────────────────
-export const updateInspectionHandler = async (ctx: Context, postgres: Postgres) => {
-  const cid = requireCondominiumId(ctx);
+// ─── PATCH /v1/admin/condominiums/:cid/inspection-items/:itemId ──────────────
+export const updateInspectionItemHandler = async (ctx: Context, postgres: Postgres) => {
+  const cid = adminContext(ctx);
   if (!cid) return;
-  requireCondoAdmin(ctx, { action: "aceder a inspeções" });
-
   const actor = requireActor(ctx);
-  const id = requireParam(ctx, "inspectionId");
+  const itemId = requireParam(ctx, "itemId");
 
-  const dto = await dtoValidator(inspectionUpdateSchema, await ctx.req.json());
-  await assertOwnership(postgres, dto, cid, { supplier: "supplierId" });
-
-  const updated = await updateInspection(postgres, {
-    condominiumId: cid,
-    inspectionId: id,
-    actor,
-    patch: dto,
-  });
-  if (!updated) {
-    throw new AppError({
-      message: "Inspeção não encontrada",
-      statusCode: STATUS_CODE.NotFound,
-      code: "NOT_FOUND",
-    });
-  }
-  const attachments = await listAttachmentsFor(postgres, id);
-  return ctx.json({ data: formatInspectionForResponse(updated, attachments) });
+  const dto = await dtoValidator(inspectionItemUpdateSchema, await ctx.req.json());
+  await updateInspectionItem(postgres, { condominiumId: cid, itemId, actor, patch: dto });
+  return ctx.json({ data: await itemResponse(postgres, cid, itemId) });
 };
 
-// ─── POST /v1/admin/condominiums/:cid/inspections/:id/activate ───────────────
-// ─── POST /v1/admin/condominiums/:cid/inspections/:id/deactivate ─────────────
-function makeSetActiveHandler(active: boolean) {
+// ─── POST /v1/admin/condominiums/:cid/inspection-items/:itemId/activate ──────
+// ─── POST /v1/admin/condominiums/:cid/inspection-items/:itemId/deactivate ────
+function makeSetActiveHandler(isActive: boolean) {
   return async (ctx: Context, postgres: Postgres) => {
-    const cid = requireCondominiumId(ctx);
+    const cid = adminContext(ctx);
     if (!cid) return;
-    requireCondoAdmin(ctx, { action: "aceder a inspeções" });
     const actor = requireActor(ctx);
-    const id = ctx.req.param("inspectionId");
-    if (!id) {
-      throw new AppError({
-        message: "inspectionId obrigatório",
-        statusCode: STATUS_CODE.BadRequest,
-        code: "VALIDATION_ERROR",
-      });
-    }
-    const updated = await setInspectionActive(postgres, {
+    const itemId = requireParam(ctx, "itemId");
+    await updateInspectionItem(postgres, {
       condominiumId: cid,
-      inspectionId: id,
+      itemId,
       actor,
-      isActive: active,
+      patch: { isActive },
     });
-    if (!updated) {
-      throw new AppError({
-        message: "Inspeção não encontrada",
-        statusCode: STATUS_CODE.NotFound,
-        code: "NOT_FOUND",
-      });
-    }
-    const attachments = await listAttachmentsFor(postgres, id);
-    return ctx.json({ data: formatInspectionForResponse(updated, attachments) });
+    return ctx.json({ data: await itemResponse(postgres, cid, itemId) });
   };
 }
 
 export const activateHandler = makeSetActiveHandler(true);
 export const deactivateHandler = makeSetActiveHandler(false);
 
-// ─── DELETE /v1/admin/condominiums/:cid/inspections/:id ──────────────────────
-export const deleteInspectionHandler = async (ctx: Context, postgres: Postgres) => {
-  const cid = requireCondominiumId(ctx);
+// ─── DELETE /v1/admin/condominiums/:cid/inspection-items/:itemId ─────────────
+export const deleteInspectionItemHandler = async (ctx: Context, postgres: Postgres) => {
+  const cid = adminContext(ctx);
   if (!cid) return;
-  requireCondoAdmin(ctx, { action: "aceder a inspeções" });
-
   const actor = requireActor(ctx);
-  const id = requireParam(ctx, "inspectionId");
-
-  const deleted = await softDeleteInspection(postgres, {
-    condominiumId: cid,
-    inspectionId: id,
-    actor,
-  });
-  if (!deleted) {
-    throw new AppError({
-      message: "Inspeção não encontrada",
-      statusCode: STATUS_CODE.NotFound,
-      code: "NOT_FOUND",
-    });
-  }
+  const itemId = requireParam(ctx, "itemId");
+  await softDeleteInspectionItem(postgres, { condominiumId: cid, itemId, actor });
   return new Response(null, { status: STATUS_CODE.NoContent });
 };
 
-// ═══ Attachments ══════════════════════════════════════════════════════════════
+// ═══ Inspeções de um item ═════════════════════════════════════════════════════
 
-// ─── POST /v1/admin/condominiums/:cid/inspections/:id/attachments ─ (multipart) ─
-export const uploadAttachmentHandler = async (ctx: Context, postgres: Postgres) => {
-  const cid = requireCondominiumId(ctx);
+// ─── POST /v1/admin/condominiums/:cid/inspection-items/:itemId/inspections ───
+export const createInspectionHandler = async (ctx: Context, postgres: Postgres) => {
+  const cid = adminContext(ctx);
   if (!cid) return;
-  requireCondoAdmin(ctx, { action: "aceder a inspeções" });
-
   const actor = requireActor(ctx);
-  const id = requireParam(ctx, "inspectionId");
+  const itemId = requireParam(ctx, "itemId");
+
+  const item = await findItemOrFail(postgres, cid, itemId);
+  const dto = await dtoValidator(inspectionCreateSchema, await ctx.req.json());
+  await assertOwnership(postgres, dto, cid, { supplier: "supplierId" });
+
+  const created = await createInspection(postgres, {
+    condominiumId: cid,
+    item,
+    actor,
+    data: dto,
+  });
+  return ctx.json(
+    { data: await inspectionResponse(postgres, cid, created.id) },
+    STATUS_CODE.Created,
+  );
+};
+
+// ─── PATCH /v1/admin/condominiums/:cid/inspection-items/:itemId/inspections/:inspectionId ─
+export const updateInspectionHandler = async (ctx: Context, postgres: Postgres) => {
+  const cid = adminContext(ctx);
+  if (!cid) return;
+  const actor = requireActor(ctx);
+  const itemId = requireParam(ctx, "itemId");
+  const inspectionId = requireParam(ctx, "inspectionId");
+
+  await findInspectionOrFail(postgres, cid, itemId, inspectionId);
+  const dto = await dtoValidator(inspectionUpdateSchema, await ctx.req.json());
+  await assertOwnership(postgres, dto, cid, { supplier: "supplierId" });
+
+  await updateInspection(postgres, { condominiumId: cid, inspectionId, actor, patch: dto });
+  return ctx.json({ data: await inspectionResponse(postgres, cid, inspectionId) });
+};
+
+// ─── DELETE /v1/admin/condominiums/:cid/inspection-items/:itemId/inspections/:inspectionId ─
+export const deleteInspectionHandler = async (ctx: Context, postgres: Postgres) => {
+  const cid = adminContext(ctx);
+  if (!cid) return;
+  const actor = requireActor(ctx);
+  const itemId = requireParam(ctx, "itemId");
+  const inspectionId = requireParam(ctx, "inspectionId");
+
+  await findInspectionOrFail(postgres, cid, itemId, inspectionId);
+  await softDeleteInspection(postgres, { condominiumId: cid, inspectionId, actor });
+  return new Response(null, { status: STATUS_CODE.NoContent });
+};
+
+// ═══ Anexos de uma inspeção ═══════════════════════════════════════════════════
+
+// ─── POST .../inspection-items/:itemId/inspections/:inspectionId/attachments ─ (multipart) ─
+export const uploadAttachmentHandler = async (ctx: Context, postgres: Postgres) => {
+  const cid = adminContext(ctx);
+  if (!cid) return;
+  const actor = requireActor(ctx);
+  const itemId = requireParam(ctx, "itemId");
+  const inspectionId = requireParam(ctx, "inspectionId");
 
   // Verifica que a inspeção existe antes do upload (evita objeto S3 orfão).
-  const existing = await postgres.query((db) =>
-    db.query.inspection.findFirst({
-      where: byIdInCondo(schema.inspection, id, cid),
-    })
-  );
-  const inspection = findEntityOrFail(existing, "Inspeção");
+  const inspection = await findInspectionOrFail(postgres, cid, itemId, inspectionId);
 
   const form = await ctx.req.formData();
   const file = form.get("file");
@@ -258,45 +297,34 @@ export const uploadAttachmentHandler = async (ctx: Context, postgres: Postgres) 
   const bytes = new Uint8Array(await file.arrayBuffer());
 
   // Validação MIME (allowlist + magic bytes) - defesa contra XSS via SVG/HTML.
-  validateAttachmentMime(
-    file.type || "application/octet-stream",
-    bytes,
-  );
+  validateAttachmentMime(file.type || "application/octet-stream", bytes);
 
   const attachment = await addAttachment(postgres, {
     condominiumId: cid,
-    inspectionId: id,
+    inspectionId: inspection.id,
     actor,
     filename: file.name || "anexo",
     mimeType: file.type || "application/octet-stream",
     bytes,
   });
-  const attachments = await listAttachmentsFor(postgres, id);
   return ctx.json(
     {
-      data: formatInspectionForResponse(inspection, attachments),
+      data: await inspectionResponse(postgres, cid, inspection.id),
       attachment: { id: attachment.id, filename: attachment.filename },
     },
     STATUS_CODE.Created,
   );
 };
 
-// ─── GET /v1/admin/condominiums/:cid/inspections/:id/attachments/:attachmentId ─
+// ─── GET .../inspections/:inspectionId/attachments/:attachmentId ─────────────
 export const serveAttachmentHandler = async (ctx: Context, postgres: Postgres) => {
-  const cid = requireCondominiumId(ctx);
+  const cid = adminContext(ctx);
   if (!cid) return;
-  requireCondoAdmin(ctx, { action: "aceder a inspeções" });
+  const itemId = requireParam(ctx, "itemId");
+  const inspectionId = requireParam(ctx, "inspectionId");
+  const attachmentId = requireParam(ctx, "attachmentId");
 
-  const inspectionId = ctx.req.param("inspectionId");
-  const attachmentId = ctx.req.param("attachmentId");
-  if (!inspectionId || !attachmentId) {
-    throw new AppError({
-      message: "inspectionId/attachmentId obrigatórios",
-      statusCode: STATUS_CODE.BadRequest,
-      code: "VALIDATION_ERROR",
-    });
-  }
-
+  await findInspectionOrFail(postgres, cid, itemId, inspectionId);
   const r = await postgres.query((db) =>
     db.query.attachment.findFirst({
       where: (a, ops) =>
@@ -330,23 +358,16 @@ export const serveAttachmentHandler = async (ctx: Context, postgres: Postgres) =
   }
 };
 
-// ─── DELETE /v1/admin/condominiums/:cid/inspections/:id/attachments/:attId ───
+// ─── DELETE .../inspections/:inspectionId/attachments/:attachmentId ──────────
 export const deleteAttachmentHandler = async (ctx: Context, postgres: Postgres) => {
-  const cid = requireCondominiumId(ctx);
+  const cid = adminContext(ctx);
   if (!cid) return;
-  requireCondoAdmin(ctx, { action: "aceder a inspeções" });
-
   const actor = requireActor(ctx);
-  const inspectionId = ctx.req.param("inspectionId");
-  const attachmentId = ctx.req.param("attachmentId");
-  if (!inspectionId || !attachmentId) {
-    throw new AppError({
-      message: "inspectionId/attachmentId obrigatórios",
-      statusCode: STATUS_CODE.BadRequest,
-      code: "VALIDATION_ERROR",
-    });
-  }
+  const itemId = requireParam(ctx, "itemId");
+  const inspectionId = requireParam(ctx, "inspectionId");
+  const attachmentId = requireParam(ctx, "attachmentId");
 
+  await findInspectionOrFail(postgres, cid, itemId, inspectionId);
   const deleted = await softDeleteInspectionAttachment(postgres, {
     condominiumId: cid,
     inspectionId,

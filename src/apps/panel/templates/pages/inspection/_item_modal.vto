@@ -1,0 +1,49 @@
+{{# Modal de criar/editar item de inspeção (ADR 0019). Params: item (null = criar),
+   action, validityPresets, validityLabel. #}}
+<dialog id="modal_inspection_item" class="modal">
+  <div class="modal-box max-w-lg">
+    <form method="dialog"><button class="btn btn-sm btn-circle btn-ghost absolute right-2 top-2">✕</button></form>
+    <h3 class="font-bold text-lg mb-1">{{ if item }}Editar item{{ else }}Novo item de inspeção{{ /if }}</h3>
+    <p class="text-xs text-base-content/60 mb-4">
+      {{ if item }}
+        Mudar a periodicidade não altera as inspeções já registadas.
+      {{ else }}
+        O equipamento ou instalação a inspecionar. As inspeções registam-se depois, na página do item.
+      {{ /if }}
+    </p>
+    <form method="post" action="{{ action }}" class="space-y-3">
+      <div class="form-control">
+        <label class="label py-1" for="item_name"><span class="label-text text-xs font-medium">Nome</span></label>
+        <input type="text" id="item_name" name="name" class="input input-sm input-bordered"
+               value="{{ item ? item.name : '' }}" placeholder="Ex: Extintores" required maxlength="200">
+      </div>
+
+      {{ include "pages/inspection/_validity_field.vto" {
+        id: "item_validityMonths",
+        label: "Periodicidade",
+        value: item ? String(item.validityMonths) : "12",
+        presets: validityPresets,
+        validityLabel,
+        hint: "Validade habitual de cada inspeção. Cada registo pode ter a sua."
+      } }}
+
+      <div class="form-control">
+        <label class="label py-1" for="item_notify"><span class="label-text text-xs font-medium">Avisar quantos dias antes de vencer?</span></label>
+        <input type="number" id="item_notify" name="notifyDaysBefore" class="input input-sm input-bordered w-32"
+               min="0" max="365" value="{{ item ? String(item.notifyDaysBefore) : '30' }}">
+      </div>
+
+      <div class="form-control">
+        <label class="label py-1" for="item_notes"><span class="label-text text-xs font-medium">Notas</span></label>
+        <textarea id="item_notes" name="notes" class="textarea textarea-sm textarea-bordered" rows="3"
+                  maxlength="2000" placeholder="Ex: localização, contactos, regras do equipamento">{{ item ? (item.notes ?? '') : '' }}</textarea>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" class="btn btn-sm btn-ghost" onclick="document.getElementById('modal_inspection_item').close()">Cancelar</button>
+        <button type="submit" class="btn btn-sm btn-primary">{{ if item }}Guardar alterações{{ else }}Criar item{{ /if }}</button>
+      </div>
+    </form>
+  </div>
+  <form method="dialog" class="modal-backdrop"><button>close</button></form>
+</dialog>

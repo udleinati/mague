@@ -1,7 +1,6 @@
 // Rotas que uma API key pode chamar. Fora desta lista é tudo recusado, e a documentação
 // para a IA sai daqui: abrir uma rota e documentá-la é a mesma alteração. Ver ADR 0042.
 
-import { INSPECTION_CATEGORIES } from "$api/libs/postgres/schemas/inspection.ts";
 import { PATHOLOGY_CATEGORIES } from "$api/libs/postgres/schemas/pathology.ts";
 import { TICKET_CATEGORIES } from "$api/libs/postgres/schemas/ticket.ts";
 import { env } from "$config/env.ts";
@@ -48,7 +47,8 @@ export const ENTITIES = {
   "Lançamento recorrente": shapes.recurring,
   "Ocorrência": shapes.ticket,
   "Patologia": shapes.pathology,
-  "Vistoria": shapes.inspection,
+  "Item de inspeção": shapes.inspectionItem,
+  "Inspeção": shapes.inspection,
   "Indicadores": shapes.metrics,
   "Execução do orçamento": shapes.budgetExecution,
   "Execução por assembleia": shapes.assemblyExecution,
@@ -92,10 +92,6 @@ const ticketCategories = "`elevator` (elevador), `lighting` (iluminação), `plu
 const pathologyCategories = "`crack` (fissura), `infiltration` (infiltração), `humidity` " +
   "(humidade), `efflorescence` (salitre), `detachment` (descolamento), `corrosion` (corrosão), " +
   "`mould` (bolor), `structural` (estrutural) ou `other` (outra)";
-const inspectionCategories = "`fire_extinguisher` (extintores), `fire_detection` (deteção de " +
-  "incêndio), `elevator` (elevador), `gas` (gás), `electricity` (eletricidade), " +
-  "`lightning_rod` (para-raios), `hvac` (climatização), `pool` (piscina), `antenna` (antena) ou " +
-  "`other` (outra)";
 
 const ticketTexts: Params = {
   title: req("Título, até 200 caracteres.", "Lâmpada fundida no 2º andar"),
@@ -124,14 +120,20 @@ const pathologyBody: Params = {
   detectedAt: p("Data em que foi detetada. Por omissão, hoje.", "2026-02-10"),
   resolutionNotes: p("O que foi feito, até 4000 caracteres.", "Selada com mástique."),
 };
+const inspectionItemBody: Params = {
+  name: req("O que se inspeciona, até 200 caracteres.", "Elevadores"),
+  validityMonths: req(
+    "Periodicidade em meses, de 1 a 120: a validade por omissão de cada inspeção.",
+    24,
+  ),
+  notifyDaysBefore: p("Dias de antecedência do aviso, de 0 a 365. Por omissão, 30.", 60),
+  notes: p("Notas, até 2000 caracteres.", "Elevador do Bloco 2."),
+};
 const inspectionBody: Params = {
-  category: req(`Tipo: ${inspectionCategories}.`, "elevator"),
-  description: req("Descrição, até 500 caracteres.", "Inspeção periódica do elevador"),
-  validUntil: req("Validade.", "2027-06-15"),
-  lastDoneDate: p("Última vez que foi feita.", "2025-06-15"),
-  notifyDaysBefore: p("Dias de antecedência do aviso, de 0 a 365. Por omissão, 30.", 30),
-  supplierId: p("Fornecedor que a faz.", "s8Lw02KdPq"),
-  notes: p("Notas, até 2000 caracteres.", "Pedir o certificado."),
+  doneDate: req("Data em que foi feita. Não pode ser no futuro.", "2025-06-03"),
+  validityMonths: p("Validade em meses, de 1 a 120. Por omissão, a periodicidade do item.", 24),
+  supplierId: p("Empresa que a fez.", "s8Lw02KdPq"),
+  notes: p("Observações da visita, até 2000 caracteres.", "Faltam 3 sinais de saída."),
 };
 const budgetBody: Params = {
   notes: p("Título ou notas.", "Orçamento ordinário 2027"),
@@ -450,42 +452,58 @@ export const API_KEY_ROUTES: ApiKeyRoute[] = [
   },
   {
     method: "GET",
-    path: "/inspections",
-    title: "Listar vistorias",
-    when: "Para ver inspeções obrigatórias e quando vencem.",
+    path: "/inspection-items",
+    title: "Listar itens de inspeção",
+    when: "Para ver o que tem inspeção obrigatória, a inspeção atual de cada um e quando vence.",
     query: {
-      status: p("`ok`, `due_soon`, `expired` ou `inactive`.", "due_soon"),
-      category: p(`Uma de: ${oneOf(INSPECTION_CATEGORIES)}.`, "elevator"),
+      status: p("`ok`, `due_soon`, `expired`, `missing` ou `inactive`.", "due_soon"),
     },
-    returns: "Vistoria",
+    returns: "Item de inspeção",
     list: true,
+    omits: ["inspections"],
   },
   {
     method: "GET",
-    path: "/inspections/:inspectionId",
-    title: "Ver uma vistoria",
-    when: "Quando já tens o id.",
-    returns: "Vistoria",
+    path: "/inspection-items/:itemId",
+    title: "Ver um item de inspeção",
+    when: "Quando já tens o id e queres o histórico das inspeções.",
+    returns: "Item de inspeção",
   },
   {
     method: "POST",
-    path: "/inspections",
-    title: "Criar uma vistoria",
-    when: "Para registar uma inspeção e a sua validade. Nasce inativa, só a administração a vê: " +
+    path: "/inspection-items",
+    title: "Criar um item de inspeção",
+    when: "Para algo novo com inspeção obrigatória. Nasce inativo, só a administração o vê: " +
       "para aparecer aos condóminos e dar avisos, ativa-se na aplicação.",
-    body: inspectionBody,
-    returns: "Vistoria",
-    omits: ["supplier"],
+    body: inspectionItemBody,
+    returns: "Item de inspeção",
   },
   {
     method: "PATCH",
-    path: "/inspections/:inspectionId",
-    title: "Alterar uma vistoria",
-    when: "Para atualizar datas, fornecedor ou notas.",
-    limits: "Se está ativa, os condóminos veem a alteração.",
+    path: "/inspection-items/:itemId",
+    title: "Alterar um item de inspeção",
+    when: "Para mudar o nome, a periodicidade, o aviso ou as notas.",
+    limits: "Se está ativo, os condóminos veem o nome novo.",
+    body: optionalAll(inspectionItemBody),
+    returns: "Item de inspeção",
+  },
+  {
+    method: "POST",
+    path: "/inspection-items/:itemId/inspections",
+    title: "Registar uma inspeção",
+    when: "Quando a inspeção foi feita: passa a ser a atual se for a mais recente.",
+    limits: "Se o item está ativo, os condóminos veem a data e a empresa.",
+    body: inspectionBody,
+    returns: "Inspeção",
+  },
+  {
+    method: "PATCH",
+    path: "/inspection-items/:itemId/inspections/:inspectionId",
+    title: "Corrigir uma inspeção",
+    when: "Para corrigir a data, a validade, a empresa ou as observações.",
+    limits: "Se o item está ativo, os condóminos veem a alteração.",
     body: optionalAll(inspectionBody),
-    returns: "Vistoria",
-    omits: ["supplier"],
+    returns: "Inspeção",
   },
   {
     method: "GET",
@@ -801,5 +819,4 @@ export function findApiKeyRoute(method: string, pattern: string): ApiKeyRoute | 
 export const CATEGORY_TEXTS = [
   [TICKET_CATEGORIES, ticketCategories],
   [PATHOLOGY_CATEGORIES, pathologyCategories],
-  [INSPECTION_CATEGORIES, inspectionCategories],
 ] as const;

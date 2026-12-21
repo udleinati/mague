@@ -194,6 +194,7 @@ export const deleteTicketAttachmentDoc: RouteConfig = {
 // ── Inspections ────────────────────────────────────────────────────────────
 const InspectionAttParamsDoc = z.object({
   cid: z.string().openapi({ example: "MgX001" }),
+  itemId: z.string().openapi({ example: "Ii7yZxQ9p2" }),
   inspectionId: z.string().openapi({ example: "Ip7yZxQ9p2" }),
 });
 const InspectionAttDetailParamsDoc = InspectionAttParamsDoc.extend({
@@ -202,10 +203,10 @@ const InspectionAttDetailParamsDoc = InspectionAttParamsDoc.extend({
 
 export const uploadInspectionAttachmentDoc: RouteConfig = {
   description:
-    "Faz upload de um certificado/PDF associado a uma inspeção (extintor, " +
-    "elevador, gás, etc.).",
+    "Faz upload do relatório/PDF de uma inspeção registada num item de inspeção " +
+    "(extintores, elevador, gás, etc.).",
   method: "post",
-  path: "/admin/condominiums/{cid}/inspections/{inspectionId}/attachments",
+  path: "/admin/condominiums/{cid}/inspection-items/{itemId}/inspections/{inspectionId}/attachments",
   request: {
     params: InspectionAttParamsDoc,
     body: { content: { "multipart/form-data": { schema: UploadBodyDoc } } },
@@ -226,7 +227,7 @@ export const uploadInspectionAttachmentDoc: RouteConfig = {
 export const serveInspectionAttachmentDoc: RouteConfig = {
   description: "Serve os bytes de um anexo de inspeção.",
   method: "get",
-  path: "/admin/condominiums/{cid}/inspections/{inspectionId}/attachments/{attachmentId}",
+  path: "/admin/condominiums/{cid}/inspection-items/{itemId}/inspections/{inspectionId}/attachments/{attachmentId}",
   request: { params: InspectionAttDetailParamsDoc },
   responses: {
     200: { content: { "application/octet-stream": {} }, description: "Bytes" },
@@ -240,7 +241,7 @@ export const serveInspectionAttachmentDoc: RouteConfig = {
 export const deleteInspectionAttachmentDoc: RouteConfig = {
   description: "Soft-delete + remoção S3 do anexo da inspeção.",
   method: "delete",
-  path: "/admin/condominiums/{cid}/inspections/{inspectionId}/attachments/{attachmentId}",
+  path: "/admin/condominiums/{cid}/inspection-items/{itemId}/inspections/{inspectionId}/attachments/{attachmentId}",
   request: { params: InspectionAttDetailParamsDoc },
   responses: {
     204: { description: "Removido" },

@@ -1,175 +1,298 @@
 {{ layout "layouts/admin.vto" { title, section, condominium, availableCondominiums, currentCondominiumId, currentUser } }}
 
-<div class="max-w-3xl">
-  {{# Header sem ações (ADR 0036): status mapeado ao tone mais próximo; o
-     toggle ativar/desactivar vive no corpo. #}}
-  {{ set _inspStatus = inspection.status === "inactive" ? { label: "Desactivada", tone: "muted" }
-    : inspection.status === "ok" ? { label: "Em ordem", tone: "success" }
-    : inspection.status === "due_soon" ? { label: "A vencer", tone: "warning" }
-    : inspection.status === "expired" ? { label: "Vencida", tone: "error" }
-    : null }}
-  {{ include "partials/page_header.vto" {
-    title: inspection.description,
+{{ set _itemUrl = "/admin/c/" + currentCondominiumId + "/inspections/" + item.id }}
+{{ set _badge = statusBadge[item.status] }}
+{{ set _last = item.inspections.length > 0 ? item.inspections[0] : null }}
+
+<div class="max-w-4xl">
+  {{ layout "partials/page_header.vto" {
+    title: item.name,
     scale: "detail",
-    code: inspection.code,
     breadcrumbs: [
       { label: "Inspeções", href: "/admin/c/" + currentCondominiumId + "/inspections" },
-      { label: inspection.description },
+      { label: item.name },
     ],
-    status: _inspStatus,
+    status: { label: _badge.label, tone: _badge.tone },
     meta: [
-      { value: categoryLabels[inspection.category] || inspection.category, plain: true },
-    ],
+      { label: "Periodicidade", value: validityLabel(item.validityMonths) },
+      { label: "Aviso", value: String(item.notifyDaysBefore) + " dias antes" },
+    ]
   } }}
+    <button type="button" class="btn btn-sm btn-outline" onclick="document.getElementById('modal_inspection_item').showModal()">Editar</button>
+    <button type="button" class="btn btn-sm btn-primary" onclick="openInspectionModal(null)">+ Registar inspeção</button>
+  {{ /layout }}
 
-  {{# ─── Toggle activate/deactivate ─── #}}
-  <div class="flex items-center justify-between bg-base-100 border border-base-200 rounded-xl px-5 py-4 mb-6">
-    <div>
-      <div class="text-sm font-semibold">{{ if inspection.isActive }}Inspeção ativa{{ else }}Inspeção desactivada{{ /if }}</div>
-      <div class="text-xs text-base-content/60 mt-0.5">
-        {{ if inspection.isActive }}
-          Conta para o badge de alertas no menu quando entra na janela de aviso ou vence.
-        {{ else }}
-          Não conta para o badge. Continua na lista mas em estado "desactivada".
+  {{ if item.notes }}
+    <div class="bg-base-100 border border-base-200 rounded-xl px-5 py-4 mb-6 text-sm whitespace-pre-line text-base-content/80">{{ item.notes }}</div>
+  {{ /if }}
+
+  {{# Swap target dos deletes de anexos (ADR 0026): atual + histórico. #}}
+  <div id="inspection-records">
+    {{# ─── Inspeção atual ─── #}}
+    <div class="bg-base-100 border border-base-200 rounded-xl p-6 mb-6">
+      <div class="flex items-start justify-between gap-4 mb-3">
+        <h2 class="text-lg font-bold">Inspeção atual</h2>
+        {{ if item.current }}
+          <button type="button" class="btn btn-xs btn-ghost"
+                  data-inspection='{{ JSON.stringify({ id: item.current.id, doneDate: item.current.doneDate, validityMonths: item.current.validityMonths, supplierId: item.current.supplierId, supplierName: item.current.supplier ? item.current.supplier.name : "", notes: item.current.notes ?? "" }) }}'
+                  onclick="openInspectionModal(this)">Editar</button>
         {{ /if }}
       </div>
+
+      {{ if item.current }}
+        {{ set _cur = item.current }}
+        <div class="text-sm">
+          <strong class="tabular-nums">{{ _cur.doneDate |> formatDate }}</strong>
+          {{ if _cur.supplier }}· {{ _cur.supplier.name }}{{ /if }}
+          · validade {{ validityLabel(_cur.validityMonths) }}
+          <span class="ml-2 font-mono text-[10px] text-base-content/40">{{ _cur.code }}</span>
+        </div>
+        <div class="text-sm mt-1 tabular-nums">
+          Válida até <strong>{{ _cur.validUntil |> formatDate }}</strong>
+          {{ if item.isActive }}
+            <span class="{{ if item.status === 'expired' }}text-error{{ else if item.status === 'due_soon' }}text-warning{{ else }}text-base-content/60{{ /if }}">
+              · {{ daysLeftLabel(item.daysLeft) }}
+            </span>
+          {{ /if }}
+        </div>
+        {{ if _cur.notes }}
+          <div class="text-xs text-base-content/70 mt-3 whitespace-pre-line">{{ _cur.notes }}</div>
+        {{ /if }}
+        <div class="mt-4">
+          {{ include "partials/attachments_list.vto" {
+            attachments: _cur.attachments,
+            baseUrl: _itemUrl + "/inspections/" + _cur.id + "/attachments",
+            layout: "list",
+            emptyText: "Sem relatório anexado. Usa Editar para juntar o PDF.",
+            hxTarget: "#inspection-records",
+            hxSelect: "#inspection-records"
+          } }}
+        </div>
+      {{ else }}
+        <div class="rounded-lg border border-dashed border-base-300 p-6 text-center">
+          <div class="text-sm font-medium">Sem inspeção registada</div>
+          <div class="text-xs text-base-content/60 mt-1">Regista a última inspeção feita para saber quando renovar.</div>
+          <button type="button" class="btn btn-sm btn-primary mt-3" onclick="openInspectionModal(null)">+ Registar inspeção</button>
+        </div>
+      {{ /if }}
     </div>
-    {{ if inspection.isActive }}
-      <form method="post" action="{{ ('/inspections/' + inspection.id + '/deactivate') |> condoPath }}"
-            data-confirm-title="Desactivar inspeção?"
-            data-confirm-body="Deixa de contar para o badge de alertas. Pode ser reactivada a qualquer altura.">
-        <button type="submit" class="btn btn-sm btn-outline">Desactivar</button>
-      </form>
-    {{ else }}
-      <form method="post" action="{{ ('/inspections/' + inspection.id + '/activate') |> condoPath }}">
-        <button type="submit" class="btn btn-sm btn-primary">Ativar</button>
-      </form>
+
+    {{# ─── Histórico ─── #}}
+    {{ if item.inspections.length > 0 }}
+      <div class="bg-base-100 border border-base-200 rounded-xl shadow-sm overflow-hidden mb-6">
+        <div class="px-5 py-3 border-b border-base-200">
+          <h2 class="text-sm font-bold">Histórico <span class="font-normal text-base-content/50">· {{ String(item.inspections.length) }}</span></h2>
+        </div>
+        <div class="table-scroll">
+          <table class="table table-sm">
+            <thead>
+              <tr class="text-base-content/40 text-[10px] uppercase tracking-widest">
+                <th class="pl-5">Data</th>
+                <th>Empresa</th>
+                <th>Validade</th>
+                <th>Válida até</th>
+                <th>Anexos</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {{ for ins of item.inspections }}
+                {{ set _insUrl = _itemUrl + "/inspections/" + ins.id }}
+                <tr class="border-t border-base-100 text-sm align-top">
+                  <td class="pl-5 whitespace-nowrap tabular-nums">
+                    {{ ins.doneDate |> formatDate }}
+                    {{ if item.current && ins.id === item.current.id }}<span class="ml-1 text-[10px] uppercase tracking-wider text-primary font-semibold">atual</span>{{ /if }}
+                    <div class="font-mono text-[10px] text-base-content/40">{{ ins.code }}</div>
+                  </td>
+                  <td>
+                    {{ if ins.supplier }}{{ ins.supplier.name }}{{ else }}<span class="text-base-content/30">-</span>{{ /if }}
+                    {{ if ins.notes }}<div class="text-[11px] text-base-content/50 whitespace-pre-line">{{ ins.notes }}</div>{{ /if }}
+                  </td>
+                  <td class="whitespace-nowrap">{{ validityLabel(ins.validityMonths) }}</td>
+                  <td class="whitespace-nowrap tabular-nums">{{ ins.validUntil |> formatDate }}</td>
+                  <td>
+                    {{ if ins.attachments.length === 0 }}<span class="text-base-content/30">-</span>{{ /if }}
+                    {{ for a of ins.attachments }}
+                      <div class="flex items-center gap-1.5 text-xs">
+                        <a href="{{ _insUrl }}/attachments/{{ a.id }}" target="_blank" class="link link-hover truncate max-w-48" title="{{ a.filename }}">{{ a.filename }}</a>
+                        <form method="post" action="{{ _insUrl }}/attachments/{{ a.id }}/delete"
+                              hx-post="{{ _insUrl }}/attachments/{{ a.id }}/delete"
+                              hx-target="#inspection-records" hx-select="#inspection-records" hx-swap="outerHTML show:no"
+                              data-confirm-title="Remover anexo"
+                              data-confirm-body="O ficheiro {{ a.filename }} vai ser removido."
+                              data-confirm-ok="Remover"
+                              data-confirm-danger="true">
+                          <button type="submit" class="link link-error" title="Remover">×</button>
+                        </form>
+                      </div>
+                    {{ /for }}
+                  </td>
+                  <td class="pr-5 text-right whitespace-nowrap">
+                    <button type="button" class="btn btn-xs btn-ghost"
+                            data-inspection='{{ JSON.stringify({ id: ins.id, doneDate: ins.doneDate, validityMonths: ins.validityMonths, supplierId: ins.supplierId, supplierName: ins.supplier ? ins.supplier.name : "", notes: ins.notes ?? "" }) }}'
+                            onclick="openInspectionModal(this)">Editar</button>
+                    <form method="post" action="{{ _insUrl }}/delete" class="inline"
+                          data-confirm-title="Apagar inspeção"
+                          data-confirm-body="Apaga a inspeção de {{ ins.doneDate |> formatDate }} e os seus anexos."
+                          data-confirm-ok="Apagar"
+                          data-confirm-danger="true">
+                      <button type="submit" class="btn btn-xs btn-ghost text-error">Apagar</button>
+                    </form>
+                  </td>
+                </tr>
+              {{ /for }}
+            </tbody>
+          </table>
+        </div>
+      </div>
     {{ /if }}
   </div>
 
-  {{# ─── Form de edição ─── #}}
-  <form method="post" action="{{ ('/inspections/' + inspection.id) |> condoPath }}" class="space-y-4 bg-base-100 border border-base-200 rounded-xl p-6 mb-6">
-    <div class="form-control">
-      <label class="label" for="category"><span class="label-text font-medium">Categoria</span></label>
-      <select id="category" name="category" class="select select-bordered">
-        {{ for key, label of categoryLabels }}
-          <option value="{{ key }}" {{ if inspection.category === key }}selected{{ /if }}>{{ label }}</option>
-        {{ /for }}
-      </select>
-    </div>
-
-    <div class="form-control">
-      <label class="label" for="description"><span class="label-text font-medium">Descrição</span></label>
-      <input type="text" id="description" name="description" class="input input-bordered"
-             value="{{ inspection.description }}" required maxlength="500">
-    </div>
-
-    {{# Fornecedor: combobox pré-preenchido; hidden carrega o id, input é só visual. #}}
-    <div class="form-control relative" data-combobox>
-      <label class="label" for="supplier-search"><span class="label-text font-medium">Fornecedor</span></label>
-      <input type="text" id="supplier-search" data-combobox-search autocomplete="off"
-             placeholder="Pesquisar fornecedor..."
-             class="input input-bordered" value="{{ inspection.supplier ? inspection.supplier.name : '' }}">
-      <input type="hidden" name="supplierId" data-combobox-value value="{{ inspection.supplierId ?? '' }}">
-      <ul data-combobox-list class="hidden absolute top-full left-0 right-0 z-30 mt-1 max-h-72 overflow-y-auto bg-base-100 border border-base-200 rounded-lg shadow-lg py-1">
-        <li data-combobox-option data-id="" data-label="- sem fornecedor -" data-haystack="sem"
-            class="px-3 py-2 text-sm hover:bg-base-200 cursor-pointer text-base-content/60 italic whitespace-nowrap">
-          - sem fornecedor -
-        </li>
-        {{ for s of suppliers }}
-          <li data-combobox-option
-              data-id="{{ s.id }}"
-              data-label="{{ s.name }}"
-              data-haystack="{{ (s.name + ' ' + (s.legalName ?? '') + ' ' + (s.nif ?? '')).toLowerCase() }}"
-              class="px-3 py-2 text-sm hover:bg-base-200 cursor-pointer whitespace-nowrap truncate"
-              title="{{ s.name }}{{ if s.nif }} · NIF {{ s.nif }}{{ /if }}">
-            <span class="font-semibold">{{ s.name }}</span>{{ if s.nif }}<span class="text-base-content/60"> · NIF {{ s.nif }}</span>{{ /if }}
-          </li>
-        {{ /for }}
-        <li data-combobox-empty class="hidden px-3 py-2 text-sm text-base-content/50 italic">Sem resultados.</li>
-      </ul>
-    </div>
-
-    <div class="grid grid-cols-2 gap-4">
-      <div class="form-control">
-        <label class="label" for="lastDoneDate"><span class="label-text font-medium">Data da última inspeção</span></label>
-        <input type="date" id="lastDoneDate" name="lastDoneDate" class="input input-bordered" value="{{ inspection.lastDoneDate ?? '' }}">
-      </div>
-
-      <div class="form-control">
-        <label class="label" for="validUntil"><span class="label-text font-medium">Válida até</span></label>
-        <input type="date" id="validUntil" name="validUntil" class="input input-bordered" value="{{ inspection.validUntil }}" required>
+  {{# ─── Toggle ativar/desativar ─── #}}
+  <div class="flex items-center justify-between bg-base-100 border border-base-200 rounded-xl px-5 py-4 mb-6">
+    <div>
+      <div class="text-sm font-semibold">{{ if item.isActive }}Item ativo{{ else }}Item desativado{{ /if }}</div>
+      <div class="text-xs text-base-content/60 mt-0.5">
+        {{ if item.isActive }}
+          Conta para os alertas quando entra na janela de aviso, vence ou não tem inspeção. Aparece no portal.
+        {{ else }}
+          Não conta para os alertas nem aparece no portal. Continua na lista como "desativado".
+        {{ /if }}
       </div>
     </div>
-
-    <div class="form-control">
-      <label class="label" for="notifyDaysBefore"><span class="label-text font-medium">Avisar quantos dias antes?</span></label>
-      <input type="number" id="notifyDaysBefore" name="notifyDaysBefore" class="input input-bordered w-32"
-             min="0" max="365" value="{{ String(inspection.notifyDaysBefore) }}">
-    </div>
-
-    <div class="form-control">
-      <label class="label" for="notes"><span class="label-text font-medium">Notas</span></label>
-      <textarea id="notes" name="notes" class="textarea textarea-bordered" rows="3" maxlength="2000">{{ inspection.notes ?? '' }}</textarea>
-    </div>
-
-    <div class="flex justify-end gap-2 pt-4 border-t border-base-200">
-      <button type="submit" class="btn btn-sm btn-primary">Guardar alterações</button>
-    </div>
-  </form>
-
-  {{# ─── Anexos ─── #}}
-  {{# `#inspection-attachments` é o swap target; hx-select extrai só esta seção
-     do show.vto, preservando scroll (ADR 0026 regra 1b). #}}
-  {{ set _inspectionAttachUrl = ('/inspections/' + inspection.id + '/attachments') |> condoPath }}
-  <div id="inspection-attachments" class="bg-base-100 border border-base-200 rounded-xl p-6 mb-6">
-    <h2 class="text-lg font-bold mb-3">Anexos <span class="text-sm font-normal text-base-content/50">· {{ String(inspection.attachments.length) }}</span></h2>
-
-    {{# Delete por anexo via HTMX (hxTarget+hxSelect): só esta seção re-renderiza. #}}
-    <div class="mb-4">
-      {{ include "partials/attachments_list.vto" {
-        attachments: inspection.attachments,
-        baseUrl: _inspectionAttachUrl,
-        layout: "list",
-        hxTarget: "#inspection-attachments",
-        hxSelect: "#inspection-attachments",
-      } }}
-    </div>
-
-    {{# Upload multi-ficheiro via dropzone + HTMX (preserve scroll). #}}
-    <form method="post"
-          action="{{ _inspectionAttachUrl }}"
-          hx-post="{{ _inspectionAttachUrl }}"
-          hx-target="#inspection-attachments"
-          hx-select="#inspection-attachments"
-          hx-swap="outerHTML show:no"
-          hx-encoding="multipart/form-data"
-          enctype="multipart/form-data"
-          class="space-y-3">
-      {{ include "partials/file_dropzone.vto" {
-        name: "file",
-        multiple: true,
-        helpText: "PDF, imagem, etc. - máx " + String(uploadMaxMb) + " MB por ficheiro · podes selecionar vários",
-      } }}
-      <div class="flex justify-end">
-        <button type="submit" class="btn btn-sm btn-primary gap-1.5" data-upload-submit disabled>
-          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5m-13.5-9L12 3m0 0 4.5 4.5M12 3v13.5"/>
-          </svg>
-          Carregar
-        </button>
-      </div>
-    </form>
+    {{ if item.isActive }}
+      <form method="post" action="{{ _itemUrl }}/deactivate"
+            data-confirm-title="Desativar item?"
+            data-confirm-body="Deixa de contar para os alertas e sai do portal. Pode ser reativado a qualquer altura.">
+        <button type="submit" class="btn btn-sm btn-outline">Desativar</button>
+      </form>
+    {{ else }}
+      <form method="post" action="{{ _itemUrl }}/activate">
+        <button type="submit" class="btn btn-sm btn-primary">Ativar</button>
+      </form>
+    {{ /if }}
   </div>
 </div>
 
 {{# Zona perigosa - pattern canónico (ADR 0025). #}}
 {{ include "partials/danger_zone.vto" {
-  entityName: "inspeção",
-  entityLabel: inspection.description,
-  actionUrl: "/admin/c/" + currentCondominiumId + "/inspections/" + inspection.id + "/delete",
-  confirmBody: "Apaga a inspeção " + inspection.description + ". A linha desaparece da lista; o histórico fica preservado em audit log.",
-  currentUser,
+  entityName: "item de inspeção",
+  entityLabel: item.name,
+  actionUrl: _itemUrl + "/delete",
+  confirmBody: "Apaga o item " + item.name + " e as suas " + String(item.inspections.length) + " inspeções, com os anexos.",
+  currentUser
 } }}
+
+{{ include "pages/inspection/_item_modal.vto" {
+  item,
+  action: _itemUrl,
+  validityPresets,
+  validityLabel
+} }}
+
+{{# ─── Modal registar/editar inspeção (ADR 0019) ─── #}}
+<dialog id="modal_inspection" class="modal">
+  <div class="modal-box max-w-lg overflow-visible">
+    <form method="dialog"><button class="btn btn-sm btn-circle btn-ghost absolute right-2 top-2">✕</button></form>
+    <h3 class="font-bold text-lg mb-1" id="modal_inspection_title">Registar inspeção</h3>
+    <p class="text-xs text-base-content/60 mb-4">{{ item.name }}</p>
+    <form method="post" id="inspection_form" enctype="multipart/form-data" class="space-y-3"
+          onsubmit="window.__progress && window.__progress.start()">
+      <div class="form-control">
+        <label class="label py-1" for="ins_doneDate"><span class="label-text text-xs font-medium">Data da inspeção</span></label>
+        <input type="date" id="ins_doneDate" name="doneDate" max="{{ today }}" class="input input-sm input-bordered w-44" required>
+      </div>
+
+      <div class="form-control relative" data-combobox id="ins_supplier_combobox">
+        <label class="label py-1"><span class="label-text text-xs font-medium">Empresa</span></label>
+        <input type="text" data-combobox-search autocomplete="off" placeholder="Pesquisar fornecedor..."
+               class="input input-sm input-bordered">
+        <input type="hidden" name="supplierId" data-combobox-value>
+        <ul data-combobox-list class="hidden absolute top-full left-0 right-0 z-30 mt-1 max-h-60 overflow-y-auto bg-base-100 border border-base-200 rounded-lg shadow-lg py-1">
+          <li data-combobox-option data-id="" data-label="" data-haystack="sem"
+              class="px-3 py-1.5 text-sm hover:bg-base-200 cursor-pointer text-base-content/60 italic">- sem empresa -</li>
+          {{ for s of suppliers }}
+            <li data-combobox-option
+                data-id="{{ s.id }}"
+                data-label="{{ s.name }}"
+                data-haystack="{{ (s.name + ' ' + (s.legalName ?? '') + ' ' + (s.nif ?? '')).toLowerCase() }}"
+                class="px-3 py-1.5 text-sm hover:bg-base-200 cursor-pointer truncate"
+                title="{{ s.name }}{{ if s.nif }} · NIF {{ s.nif }}{{ /if }}">
+              <span class="font-semibold">{{ s.name }}</span>{{ if s.nif }}<span class="text-base-content/60"> · NIF {{ s.nif }}</span>{{ /if }}
+            </li>
+          {{ /for }}
+          <li data-combobox-empty class="hidden px-3 py-2 text-sm text-base-content/50 italic">Sem resultados.</li>
+        </ul>
+      </div>
+
+      {{ include "pages/inspection/_validity_field.vto" {
+        id: "ins_validityMonths",
+        label: "Validade",
+        value: String(item.validityMonths),
+        presets: validityPresets,
+        validityLabel
+      } }}
+
+      <div class="form-control">
+        <label class="label py-1" for="ins_notes"><span class="label-text text-xs font-medium">Observações</span></label>
+        <textarea id="ins_notes" name="notes" class="textarea textarea-sm textarea-bordered" rows="2" maxlength="2000"
+                  placeholder="Ex: n.º da ordem de trabalho, anomalias encontradas"></textarea>
+      </div>
+
+      <div>
+        <div class="label py-1"><span class="label-text text-xs font-medium">Relatório (opcional)</span></div>
+        {{ include "partials/file_dropzone.vto" {
+          name: "file",
+          multiple: true,
+          required: false,
+          accept: uploadAccept,
+          helpText: "PDF ou imagem - máx " + String(uploadMaxMb) + " MB por ficheiro · podes selecionar vários"
+        } }}
+        <div class="text-[11px] text-base-content/50 mt-1 hidden" id="ins_attach_hint">Os anexos atuais mantêm-se; os novos juntam-se a eles.</div>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" class="btn btn-sm btn-ghost" onclick="document.getElementById('modal_inspection').close()">Cancelar</button>
+        <button type="submit" class="btn btn-sm btn-primary" id="inspection_submit">Registar inspeção</button>
+      </div>
+    </form>
+  </div>
+  <form method="dialog" class="modal-backdrop"><button>close</button></form>
+</dialog>
+
+<script>
+  (function () {
+    var base = "{{ _itemUrl }}/inspections";
+    var defaults = {
+      validityMonths: {{ String(item.validityMonths) }},
+      supplierId: "{{ _last && _last.supplierId ? _last.supplierId : '' }}",
+      supplierName: {{ JSON.stringify(_last && _last.supplier ? _last.supplier.name : "") |> safe }}
+    };
+    var modal = document.getElementById("modal_inspection");
+    var form = document.getElementById("inspection_form");
+    var box = document.getElementById("ins_supplier_combobox");
+
+    window.openInspectionModal = function (btn) {
+      var data = btn ? JSON.parse(btn.dataset.inspection) : null;
+      form.reset();
+      var fileInput = form.querySelector("[data-file-input]");
+      fileInput.dispatchEvent(new Event("change", { bubbles: true }));
+
+      form.action = data ? base + "/" + data.id : base;
+      document.getElementById("modal_inspection_title").textContent = data ? "Editar inspeção" : "Registar inspeção";
+      document.getElementById("inspection_submit").textContent = data ? "Guardar alterações" : "Registar inspeção";
+      document.getElementById("ins_attach_hint").classList.toggle("hidden", !data);
+      document.getElementById("ins_doneDate").value = data ? data.doneDate : "";
+      document.getElementById("ins_validityMonths").value = String(data ? data.validityMonths : defaults.validityMonths);
+      document.getElementById("ins_notes").value = data ? data.notes : "";
+      box.querySelector("[data-combobox-value]").value = data ? (data.supplierId || "") : defaults.supplierId;
+      box.querySelector("[data-combobox-search]").value = data ? data.supplierName : defaults.supplierName;
+      if (window.syncValidityField) {
+        window.syncValidityField(document.getElementById("ins_validityMonths").closest("[data-validity-field]"));
+      }
+      modal.showModal();
+    };
+  })();
+</script>
 
 {{ /layout }}

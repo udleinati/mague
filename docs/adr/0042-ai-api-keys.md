@@ -11,8 +11,8 @@ fornece, por isso nomes, NIF, emails e telefones não podem sair.
 
 Uma **API key** é uma credencial de um User, presa a **um** condomínio, que reutiliza a API
 existente através de uma porta única: `apiKeyGate()`, o primeiro middleware de `/v1`. Os handlers
-não sabem que o pedido veio de uma key, com duas exceções: uma vistoria criada por uma key nasce
-inativa, porque ativa aparece logo aos condóminos; e um fornecedor novo com o NIF de outro do
+não sabem que o pedido veio de uma key, com duas exceções: um item de inspeção criado por uma key
+nasce inativo, porque ativo aparece logo aos condóminos; e um fornecedor novo com o NIF de outro do
 condomínio é recusado (`409 SUPPLIER_EXISTS`, com o id do que existe), porque a key vê o NIF
 mascarado e não dava pelo repetido.
 

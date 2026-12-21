@@ -15,7 +15,7 @@ import { settlement } from "./settlement.ts";
 import { bankTransaction } from "./bank_transaction.ts";
 import { ticket, ticketComment } from "./ticket.ts";
 import { pathology, pathologyUnit } from "./pathology.ts";
-import { inspection } from "./inspection.ts";
+import { inspection, inspectionItem } from "./inspection.ts";
 
 export const unitRelations = relations(unit, ({ one, many }) => ({
   unitOccupants: many(unitOccupant),
@@ -133,9 +133,16 @@ export const pathologyUnitRelations = relations(pathologyUnit, ({ one }) => ({
   unit: one(unit, { fields: [pathologyUnit.unitId], references: [unit.id] }),
 }));
 
-// Nested supplier para resolver o nome do fornecedor server-side no detalhe da
-// inspeção (mesmo subset estável de charge: id/name/nif). Anexos vivem em
+export const inspectionItemRelations = relations(inspectionItem, ({ many }) => ({
+  inspections: many(inspection),
+}));
+
+// Fornecedor com o mesmo subset estável de charge (id/name/nif). Anexos vivem em
 // core.attachment (polimórficos), fetched à parte.
 export const inspectionRelations = relations(inspection, ({ one }) => ({
+  item: one(inspectionItem, {
+    fields: [inspection.inspectionItemId],
+    references: [inspectionItem.id],
+  }),
   supplier: one(supplier, { fields: [inspection.supplierId], references: [supplier.id] }),
 }));

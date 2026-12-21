@@ -317,20 +317,8 @@
 </div>
 
 {{# ─── Inspeções obrigatórias visíveis ao condómino ─────────────────────
-   Inspeções marcadas como `is_required` pelo admin. #}}
+   Itens de inspeção ativos, com a inspeção atual de cada um. #}}
 {{ if requiredInspections.length > 0 }}
-  {{ set _categoryLabels = {
-    fire_extinguisher: "Extintores",
-    fire_detection: "Detecção de incêndio",
-    elevator: "Elevador",
-    gas: "Gás",
-    electricity: "Instalação elétrica",
-    lightning_rod: "Pára-raios",
-    hvac: "AVAC",
-    pool: "Piscina",
-    antenna: "Antena",
-    other: "Outros"
-  } }}
   <section class="mb-8 bg-base-100 rounded-xl border border-base-200 shadow-sm overflow-hidden">
     <div class="px-5 py-3 border-b border-base-200">
       <h2 class="text-sm font-bold">Inspeções do condomínio</h2>
@@ -342,15 +330,14 @@
       {{ for ins of requiredInspections }}
         <li class="px-5 py-3 flex items-center justify-between gap-3">
           <div class="min-w-0 flex-1">
-            <div class="text-sm font-medium">
-              <span class="text-xs uppercase tracking-wider text-base-content/50 font-semibold mr-2">
-                {{ _categoryLabels[ins.category] ?? ins.category }}
-              </span>
-              {{ ins.description }}
-            </div>
+            <div class="text-sm font-medium">{{ ins.name }}</div>
             <div class="text-xs text-base-content/50 mt-0.5">
-              Próxima inspeção: <strong class="text-base-content/70 tabular-nums">{{ ins.validUntil |> formatDate }}</strong>
-              {{ if ins.lastDoneDate }} · última {{ ins.lastDoneDate |> formatDate }}{{ /if }}
+              {{ if ins.current }}
+                Válida até <strong class="text-base-content/70 tabular-nums">{{ ins.current.validUntil |> formatDate }}</strong>
+                · última {{ ins.current.doneDate |> formatDate }}{{ if ins.current.supplierName }} · {{ ins.current.supplierName }}{{ /if }}
+              {{ else }}
+                Sem inspeção registada
+              {{ /if }}
             </div>
           </div>
           <div class="shrink-0">
@@ -360,11 +347,15 @@
               </span>
             {{ else if ins.status === "due_soon" }}
               <span class="inline-flex items-center gap-1.5 text-xs font-medium text-warning">
-                <span class="inline-block w-1.5 h-1.5 rounded-full bg-warning"></span>A vencer
+                <span class="inline-block w-1.5 h-1.5 rounded-full bg-warning"></span>A renovar
               </span>
             {{ else if ins.status === "expired" }}
               <span class="inline-flex items-center gap-1.5 text-xs font-medium text-error">
                 <span class="inline-block w-1.5 h-1.5 rounded-full bg-error"></span>Vencida
+              </span>
+            {{ else if ins.status === "missing" }}
+              <span class="inline-flex items-center gap-1.5 text-xs font-medium text-error">
+                <span class="inline-block w-1.5 h-1.5 rounded-full bg-error"></span>Sem inspeção
               </span>
             {{ /if }}
           </div>

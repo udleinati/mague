@@ -26,7 +26,7 @@ export async function dashboard() {
 
   // ── Pushdowns para reduzir dataset trazido ─────────────────────────────
   // metrics/bankActivity agregam em SQL; payables só open_any; assemblies só
-  // scheduled; inspections lite=1; tickets = open + in_progress merged.
+  // scheduled; tickets = open + in_progress merged.
   const [
     condominium,
     unitsR,
@@ -59,7 +59,7 @@ export async function dashboard() {
     })),
     client.admin.listAssemblies({ status: "scheduled" }).catch(() => ({ data: [] })),
     client.admin.listRecurringTemplates().catch(() => ({ data: [] })),
-    client.admin.listInspections({ lite: "1" }).catch(() => ({ data: [] })),
+    client.admin.listInspectionItems().catch(() => ({ data: [] })),
     client.admin.listBankAccounts().catch(() => ({ data: [] })),
     Promise.all([
       client.admin.listTickets({ status: "open" }).catch(() => ({ data: [] })),

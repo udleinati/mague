@@ -19,19 +19,6 @@ const MONTH_NAMES = [
   "Dez",
 ] as const;
 
-const CATEGORY_LABELS: Record<string, string> = {
-  fire_extinguisher: "Extintores",
-  fire_detection: "Detecção de incêndio",
-  elevator: "Elevador",
-  gas: "Gás",
-  electricity: "Instalação elétrica",
-  lightning_rod: "Pára-raios",
-  hvac: "AVAC",
-  pool: "Piscina",
-  antenna: "Antena",
-  other: "Outros",
-};
-
 // ─── Helpers puros ──────────────────────────────────────────────────────
 
 export function monthLabel(ym: string): string {
@@ -106,11 +93,10 @@ export interface RecurringTplForDashboard {
 
 export interface InspectionForDashboard {
   id: string;
-  category: string;
-  description: string;
-  validUntil: string;
+  name: string;
   isActive: boolean;
-  status: string | null;
+  status: string;
+  current: { validUntil: string } | null;
 }
 
 export interface BankAccountForDashboard {
@@ -205,11 +191,9 @@ export interface DashboardState {
   totalOpenTickets: number;
   upcomingInspections: Array<{
     id: string;
-    category: string;
-    categoryLabel: string;
-    description: string;
-    validUntil: string;
-    status: string | null;
+    name: string;
+    validUntil: string | null;
+    status: string;
     relativeWhen: string;
   }>;
 }
@@ -321,19 +305,19 @@ export function buildDashboardState(inputs: DashboardInputs): DashboardState {
       };
     });
 
-  // Próximas inspeções (top 6 ativas mais próximas de vencer).
+  // Próximas inspeções: top 6 itens ativos; os sem inspeção primeiro, depois por validade.
   const upcomingInspections = inputs.inspections
     .filter((i) => i.isActive)
-    .sort((a, b) => a.validUntil.localeCompare(b.validUntil))
+    .sort((a, b) => (a.current?.validUntil ?? "").localeCompare(b.current?.validUntil ?? ""))
     .slice(0, 6)
     .map((i) => ({
       id: i.id,
-      category: i.category,
-      categoryLabel: CATEGORY_LABELS[i.category] ?? i.category,
-      description: i.description,
-      validUntil: i.validUntil,
+      name: i.name,
+      validUntil: i.current?.validUntil ?? null,
       status: i.status,
-      relativeWhen: inspectionRelativeWhen(daysUntil(i.validUntil, today)),
+      relativeWhen: i.current
+        ? inspectionRelativeWhen(daysUntil(i.current.validUntil, today))
+        : "sem inspeção registada",
     }));
 
   return {

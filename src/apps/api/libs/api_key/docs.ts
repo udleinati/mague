@@ -85,7 +85,11 @@ function routeSection(route: ApiKeyRoute): string {
       ` em \`data\`${route.method === "POST" ? ", com o estado 201" : ""}.` +
       (route.omits
         ? ` Não traz ${route.omits.map((f) => `\`${f}\``).join(", ")}: ${
-          route.method === "GET" ? "vêm na lista" : "para ver, consulta o registo"
+          route.method !== "GET"
+            ? "para ver, consulta o registo"
+            : route.list
+            ? "vêm no detalhe"
+            : "vêm na lista"
         }.`
         : ""),
   );
@@ -143,8 +147,9 @@ administrador, consultas e registas dados **de um só condomínio**.
 - **Fundo comum de reserva**: poupança obrigatória do condomínio, separada da conta corrente.
 - **Conciliação**: ligar um movimento do banco à cobrança ou despesa que ele pagou. Um movimento pode
   pagar várias, e o que sobra de um pagamento fica como crédito da fração.
-- **Ocorrência**: pedido ou avaria. **Patologia**: problema de construção. **Vistoria**: inspeção com
-  validade.
+- **Ocorrência**: pedido ou avaria. **Patologia**: problema de construção. **Item de inspeção**: o
+  que tem inspeção obrigatória (extintores, elevadores); cada **inspeção** feita tem data, empresa e
+  validade, e a mais recente diz se o item está em dia.
 
 ## Formatos
 
@@ -198,8 +203,8 @@ administrador, consultas e registas dados **de um só condomínio**.
   4. Mostra tudo o que vais criar (fornecedor, despesa e anexo) e espera pelo "ok".
   5. \`POST /suppliers\` se for preciso, \`POST /charges\`, e com o \`id\` que vier
      \`POST /charges/{chargeId}/attachments\`. Se só o anexo falhar, repete só o anexo.
-- **Que inspeções estão a vencer?** \`GET /inspections?status=due_soon\` e depois
-  \`?status=expired\`.
+- **Que inspeções estão a vencer?** \`GET /inspection-items?status=due_soon\`, depois
+  \`?status=expired\` e \`?status=missing\`.
 - **Preparar o orçamento do próximo ano**: \`GET /reports/budget-execution\` para o gasto deste ano;
   \`GET /chart_of_accounts\` para as rubricas; mostra a proposta; com o "ok",
   \`POST /budgets\` e um \`POST /budgets/{budgetId}/lines\` por rubrica; confere com

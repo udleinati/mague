@@ -612,12 +612,19 @@ para zona comum). Apenas admin altera. CHECK constraint força `unit_id NOT NULL
 `visibility=admin_unit`. PT-PT na UI: "Só administração", "Administração + fração", "Visível a todos
 os condóminos".
 
-**Inspection:** Vistoria regulatória obrigatória (extintores, deteção de incêndio, elevador, gás,
-eletricidade, pára-raios, AVAC, piscina, antena, outra). Tem `category`, `last_done_date`,
-`valid_until` (data de expiração), `notify_days_before` (alerta antecipado), fornecedor opcional
-(`supplier_id`) e código humano `I` + 3 dígitos (ver **Entity code**). Pode estar ativa ou inativa
-(`is_active`). Schema: `core.inspection`. PT: "vistoria" ou "inspeção". _Avoid_: check, audit,
-review, certificação.
+**Inspection item:** Equipamento ou instalação com inspeção obrigatória (extintores, deteção de
+incêndio, elevador, gás, eletricidade, etc.). Tem `name`, periodicidade por omissão
+(`validity_months`), `notify_days_before` (alerta antecipado), notas e `is_active`. Sem código
+humano. O estado (`ok`, `due_soon`, `expired`, `missing`, `inactive`) vem da **Inspection** atual (a
+de `done_date` mais recente). Schema: `core.inspection_item`. PT: "item de inspeção". _Avoid_:
+categoria, tipo, equipamento (como nome de entidade). Ver
+[ADR 0044](docs/adr/0044-inspection-item-and-inspections.md).
+
+**Inspection:** Uma inspeção feita a um **Inspection item**: `done_date`, validade em meses
+(`validity_months`), `valid_until` gerado (`done_date` + validade), empresa opcional
+(`supplier_id`), observações, anexos (o relatório) e código humano `I` + 3 dígitos (ver **Entity
+code**). O conjunto forma o histórico do item. Schema: `core.inspection`. PT: "inspeção" ou
+"vistoria". _Avoid_: check, audit, review, certificação.
 
 **Pathology:** Defeito ou anomalia física observada na construção do edifício (fissura, infiltração,
 descolagem de azulejo, eflorescência, oxidação de armadura, humidade, fungos, deformação

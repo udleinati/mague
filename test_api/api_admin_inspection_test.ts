@@ -106,9 +106,27 @@ const MIN_PNG_BYTES = new Uint8Array([
 ]);
 const NON_EXISTENT_ID = "doesNotExst";
 
-describe("admin inspections", () => {
+// Datas relativas a hoje: os estados dependem do dia em que a suite corre.
+function isoDaysFromToday(days: number): string {
+  return new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+}
+// Como o PostgreSQL: 31/01 + 1 mês = 28/02 (ou 29/02).
+function addMonths(iso: string, months: number): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  const first = new Date(Date.UTC(y, m - 1 + months, 1));
+  const lastDay = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0))
+    .getUTCDate();
+  first.setUTCDate(Math.min(d, lastDay));
+  return first.toISOString().slice(0, 10);
+}
+const isoMonthsAgo = (months: number) => addMonths(isoDaysFromToday(0), -months);
+
+describe("admin inspection items", () => {
   let fx: ScenarioFixture;
-  let inspectionId = "";
+  let itemId = "";
+  let otherItemId = "";
+  let currentId = "";
+  let olderId = "";
   let supplierId = "";
   let attachmentPdfId = "";
 
@@ -119,324 +137,281 @@ describe("admin inspections", () => {
   });
 
   const hdr = () => fx.hdr();
+  const attUrl = (inspectionId: string, attachmentId: string) =>
+    `${BASE_URL}/v1/admin/condominiums/${fx.condominium.id}/inspection-items/${itemId}` +
+    `/inspections/${inspectionId}/attachments/${attachmentId}`;
 
   it("list - empty returns []", async () => {
-    const { data, status } = await client.admin.listInspections({}, { headers: hdr() });
+    const { data, status } = await client.admin.listInspectionItems({}, { headers: hdr() });
     assertEquals(status, 200);
     assertEquals(data, []);
   });
 
-  // ═══ Validações Zod do create ═════════════════════════════════════════════════
+  // ═══ Validações do item ═══════════════════════════════════════════════════════
 
-  it("create - missing description returns 400", async () => {
-    const e = await assertRejects(
-      () =>
-        client.admin.createInspection(
-          { category: "fire_extinguisher", description: "", validUntil: "2099-12-31" },
-          { headers: hdr() },
-        ),
-      ApiError,
-    );
-    assertEquals(e.statusCode, 400);
-  });
+  for (
+    const [label, body] of [
+      ["sem nome", { name: "", validityMonths: 12 }],
+      ["periodicidade 0", { name: "X", validityMonths: 0 }],
+      ["periodicidade acima de 10 anos", { name: "X", validityMonths: 121 }],
+      ["aviso acima de 365 dias", { name: "X", validityMonths: 12, notifyDaysBefore: 400 }],
+      ["notas acima de 2000", { name: "X", validityMonths: 12, notes: "n".repeat(2001) }],
+      ["body vazio", {}],
+    ] as const
+  ) {
+    it(`create item - ${label} returns 400`, async () => {
+      const e = await assertRejects(
+        () =>
+          client.admin.createInspectionItem(
+            body as Parameters<typeof client.admin.createInspectionItem>[0],
+            { headers: hdr() },
+          ),
+        ApiError,
+      );
+      assertEquals(e.statusCode, 400);
+    });
+  }
 
-  it("create - invalid category returns 400", async () => {
-    const e = await assertRejects(
-      () =>
-        client.admin.createInspection(
-          { category: "bogus_invalid", description: "X", validUntil: "2099-12-31" },
-          { headers: hdr() },
-        ),
-      ApiError,
-    );
-    assertEquals(e.statusCode, 400);
-  });
+  // ═══ Item sem inspeção ════════════════════════════════════════════════════════
 
-  it("create - invalid validUntil format returns 400", async () => {
-    const e = await assertRejects(
-      () =>
-        client.admin.createInspection(
-          { category: "elevator", description: "X", validUntil: "31-12-2099" },
-          { headers: hdr() },
-        ),
-      ApiError,
-    );
-    assertEquals(e.statusCode, 400);
-  });
-
-  it("create - invalid lastDoneDate format returns 400", async () => {
-    const e = await assertRejects(
-      () =>
-        client.admin.createInspection(
-          { category: "gas", description: "X", validUntil: "2099-12-31", lastDoneDate: "ontem" },
-          { headers: hdr() },
-        ),
-      ApiError,
-    );
-    assertEquals(e.statusCode, 400);
-  });
-
-  it("create - notifyDaysBefore > 365 returns 400", async () => {
-    const e = await assertRejects(
-      () =>
-        client.admin.createInspection(
-          { category: "gas", description: "X", validUntil: "2099-12-31", notifyDaysBefore: 400 },
-          { headers: hdr() },
-        ),
-      ApiError,
-    );
-    assertEquals(e.statusCode, 400);
-  });
-
-  it("create - description > 500 chars returns 400", async () => {
-    const e = await assertRejects(
-      () =>
-        client.admin.createInspection(
-          { category: "elevator", description: "x".repeat(501), validUntil: "2099-12-31" },
-          { headers: hdr() },
-        ),
-      ApiError,
-    );
-    assertEquals(e.statusCode, 400);
-  });
-
-  it("create - notes > 2000 chars returns 400", async () => {
-    const e = await assertRejects(
-      () =>
-        client.admin.createInspection(
-          {
-            category: "elevator",
-            description: "X",
-            validUntil: "2099-12-31",
-            notes: "n".repeat(2001),
-          },
-          { headers: hdr() },
-        ),
-      ApiError,
-    );
-    assertEquals(e.statusCode, 400);
-  });
-
-  it("create - empty body returns 400", async () => {
-    const empty = {} as unknown as Parameters<typeof client.admin.createInspection>[0];
-    const e = await assertRejects(
-      () => client.admin.createInspection(empty, { headers: hdr() }),
-      ApiError,
-    );
-    assertEquals(e.statusCode, 400);
-  });
-
-  // ═══ Happy path ═══════════════════════════════════════════════════════════════
-
-  it("create - valid payload returns 201 with status=ok and isActive=true", async () => {
-    const { data, status } = await client.admin.createInspection(
-      {
-        category: "fire_extinguisher",
-        description: "Verificação anual de extintores",
-        validUntil: "2099-12-31",
-        notes: "Empresa XPTO",
-      },
+  it("create item - nasce ativo e sem inspeção (missing)", async () => {
+    const { data, status } = await client.admin.createInspectionItem(
+      { name: "Extintores", validityMonths: 12, notes: "Bloco 2" },
       { headers: hdr() },
     );
     assertEquals(status, 201);
-    assertEquals(data.notifyDaysBefore, 30);
-    assertEquals(data.lastDoneDate, null);
     assertEquals(data.isActive, true);
-    assertEquals(data.attachments, []);
-    assertEquals(data.status, "ok");
-    // Sem fornecedor declarado: campos a null por defeito.
-    assertEquals(data.supplierId, null);
-    assertEquals(data.supplier, null);
-    inspectionId = data.id;
+    assertEquals(data.notifyDaysBefore, 30);
+    assertEquals(data.status, "missing");
+    assertEquals(data.current, null);
+    assertEquals(data.daysLeft, null);
+    assertEquals(data.inspections, []);
+    itemId = data.id;
   });
 
-  it("get - returns inspection with empty attachments array", async () => {
-    const { data, status } = await client.admin.getInspection(inspectionId, { headers: hdr() });
-    assertEquals(status, 200);
-    assertEquals(data.id, inspectionId);
-    assertEquals(data.attachments.length, 0);
+  it("alerts/count - item ativo sem inspeção conta como alerta", async () => {
+    const { data } = await client.admin.countInspectionAlerts({ headers: hdr() });
+    assertEquals(data.count, 1);
   });
 
-  it("update - renovação (lastDone + novo validUntil)", async () => {
-    const { data, status } = await client.admin.updateInspection(
-      inspectionId,
-      { lastDoneDate: "2026-04-15", validUntil: "2027-04-15" },
-      { headers: hdr() },
-    );
-    assertEquals(status, 200);
-    assertEquals(data.lastDoneDate, "2026-04-15");
-    assertEquals(data.validUntil, "2027-04-15");
-  });
+  // ═══ Registar inspeções ═══════════════════════════════════════════════════════
 
-  // ═══ Fornecedor (supplier FK) ════════════════════════════════════════════════
-
-  it("setup - cria fornecedor para associar à inspeção", async () => {
+  it("setup - cria a empresa que faz a inspeção", async () => {
     const { data, status } = await client.admin.createSupplier(
-      { name: "Elevadores Teste, Lda", nif: "500000000" },
+      { name: "Extintores Teste, Lda", nif: "500000000" },
       { headers: hdr() },
     );
     assertEquals(status, 201);
     supplierId = data.id;
   });
 
-  it("create - com supplierId guarda o FK (nested resolve-se no GET)", async () => {
+  it("create inspection - data no futuro returns 400", async () => {
+    const e = await assertRejects(
+      () =>
+        client.admin.createInspection(itemId, { doneDate: isoDaysFromToday(2) }, {
+          headers: hdr(),
+        }),
+      ApiError,
+    );
+    assertEquals(e.statusCode, 400);
+  });
+
+  it("create inspection - formato de data inválido returns 400", async () => {
+    const e = await assertRejects(
+      () => client.admin.createInspection(itemId, { doneDate: "ontem" }, { headers: hdr() }),
+      ApiError,
+    );
+    assertEquals(e.statusCode, 400);
+  });
+
+  it("create inspection - validade 0 meses returns 400", async () => {
+    const e = await assertRejects(
+      () =>
+        client.admin.createInspection(itemId, { doneDate: isoMonthsAgo(1), validityMonths: 0 }, {
+          headers: hdr(),
+        }),
+      ApiError,
+    );
+    assertEquals(e.statusCode, 400);
+  });
+
+  it("create inspection - item inexistente returns 404", async () => {
+    const e = await assertRejects(
+      () =>
+        client.admin.createInspection(NON_EXISTENT_ID, { doneDate: isoMonthsAgo(1) }, {
+          headers: hdr(),
+        }),
+      ApiError,
+    );
+    assertEquals(e.statusCode, 404);
+  });
+
+  const getItem = async () =>
+    (await client.admin.getInspectionItem(itemId, { headers: hdr() })).data;
+
+  it("create inspection - herda a periodicidade do item e passa a atual", async () => {
+    const doneDate = isoMonthsAgo(1);
     const { data, status } = await client.admin.createInspection(
-      {
-        category: "elevator",
-        description: "Inspeção legal do elevador",
-        validUntil: "2099-12-31",
-        supplierId,
-      },
+      itemId,
+      { doneDate, supplierId, notes: "46 extintores" },
       { headers: hdr() },
     );
     assertEquals(status, 201);
-    // O create devolve `.returning()` (sem join): o id do fornecedor vem,
-    // o objeto nested não - só se resolve na projeção do GET.
-    assertEquals(data.supplierId, supplierId);
-    assertEquals(data.supplier, null);
+    assertEquals(data.doneDate, doneDate);
+    assertEquals(data.validityMonths, 12);
+    assertEquals(data.validUntil, addMonths(doneDate, 12));
+    assertEquals(data.supplier?.name, "Extintores Teste, Lda");
+    assertEquals(data.code?.startsWith("I"), true);
+    currentId = data.id;
 
-    const got = await client.admin.getInspection(data.id, { headers: hdr() });
-    assertEquals(got.data.supplier?.id, supplierId);
-    assertEquals(got.data.supplier?.name, "Elevadores Teste, Lda");
-
-    // A listagem admin resolve o nested (withSupplier) - alimenta a coluna discreta.
-    const listed = await client.admin.listInspections({}, { headers: hdr() });
-    const row = listed.data.find((x) => x.id === data.id);
-    assertEquals(row?.supplier?.name, "Elevadores Teste, Lda");
-
-    // Limpa: esta inspeção "ok" poluiria a contagem dos testes de listagem.
-    await client.admin.deleteInspection(data.id, { headers: hdr() });
+    const item = await getItem();
+    assertEquals(item.status, "ok");
+    assertEquals(item.current?.id, currentId);
   });
 
-  it("update - supplierId: null limpa o fornecedor", async () => {
-    const withSupplier = await client.admin.updateInspection(
-      inspectionId,
-      { supplierId },
-      { headers: hdr() },
-    );
-    assertEquals(withSupplier.data.supplierId, supplierId);
-
-    // O get re-projecta com o nested resolvido.
-    const got = await client.admin.getInspection(inspectionId, { headers: hdr() });
-    assertEquals(got.data.supplier?.name, "Elevadores Teste, Lda");
-
-    const cleared = await client.admin.updateInspection(
-      inspectionId,
-      { supplierId: null },
-      { headers: hdr() },
-    );
-    assertEquals(cleared.data.supplierId, null);
-
-    const gotCleared = await client.admin.getInspection(inspectionId, { headers: hdr() });
-    assertEquals(gotCleared.data.supplierId, null);
-    assertEquals(gotCleared.data.supplier, null);
-  });
-
-  // ═══ Activate / Deactivate + counter ═════════════════════════════════════════
-
-  it("create - inspeção vencida ativa para teste de badge", async () => {
-    const { data } = await client.admin.createInspection(
-      { category: "gas", description: "Gás vencido", validUntil: "2020-01-01" },
-      { headers: hdr() },
-    );
-    assertEquals(data.status, "expired");
-  });
-
-  it("alerts/count - 1 vencida ativa conta", async () => {
-    const { data } = await client.admin.countInspectionAlerts({ headers: hdr() });
-    assertEquals(data.count, 1);
-  });
-
-  it("deactivate - status passa a inactive", async () => {
-    const { data } = await client.admin.listInspections({ status: "expired" }, { headers: hdr() });
-    const expiredId = data[0].id;
-    const { data: deact } = await client.admin.deactivateInspection(expiredId, { headers: hdr() });
-    assertEquals(deact.isActive, false);
-    assertEquals(deact.status, "inactive");
-  });
-
-  it("alerts/count - desactivada já não conta", async () => {
+  it("alerts/count - com inspeção em dia já não conta", async () => {
     const { data } = await client.admin.countInspectionAlerts({ headers: hdr() });
     assertEquals(data.count, 0);
   });
 
-  it("list - filtro status=inactive devolve a desactivada", async () => {
-    const { data } = await client.admin.listInspections({ status: "inactive" }, { headers: hdr() });
-    assertEquals(data.length, 1);
-    assertEquals(data[0].isActive, false);
-  });
-
-  it("list - filtro status=ok devolve só a OK", async () => {
-    const { data } = await client.admin.listInspections({ status: "ok" }, { headers: hdr() });
-    assertEquals(data.length, 1);
-    assertEquals(data[0].id, inspectionId);
-  });
-
-  it("list - filtro status=due_soon (criar uma a expirar dentro de 5 dias)", async () => {
-    const today = new Date();
-    const in5days = new Date(today.getTime() + 5 * 86_400_000);
-    const iso = in5days.toISOString().slice(0, 10);
-    const { data: created } = await client.admin.createInspection(
-      { category: "hvac", description: "AVAC a vencer", validUntil: iso, notifyDaysBefore: 30 },
+  it("create inspection - uma antiga entra no histórico sem tirar o lugar à atual", async () => {
+    const { data } = await client.admin.createInspection(
+      itemId,
+      { doneDate: isoMonthsAgo(13), supplierId },
       { headers: hdr() },
     );
-    assertEquals(created.status, "due_soon");
-    const { data } = await client.admin.listInspections({ status: "due_soon" }, { headers: hdr() });
-    assertEquals(data.length, 1);
-    assertEquals(data[0].id, created.id);
+    olderId = data.id;
+    const item = await getItem();
+    assertEquals(item.current?.id, currentId);
+    assertEquals(item.inspections?.map((i) => i.id), [currentId, olderId]);
   });
 
-  it("activate - reverte para expired (estado real)", async () => {
-    const { data: list } = await client.admin.listInspections({ status: "inactive" }, {
+  it("update inspection - validade curta faz o item vencer", async () => {
+    await client.admin.updateInspection(itemId, currentId, { validityMonths: 1 }, {
       headers: hdr(),
     });
-    const id = list[0].id;
-    const { data } = await client.admin.activateInspection(id, { headers: hdr() });
-    assertEquals(data.isActive, true);
-    assertEquals(data.status, "expired");
+    assertEquals((await getItem()).status, "expired");
+    const { data: count } = await client.admin.countInspectionAlerts({ headers: hdr() });
+    assertEquals(count.count, 1);
+
+    const { data: back } = await client.admin.updateInspection(
+      itemId,
+      currentId,
+      { validityMonths: 12 },
+      { headers: hdr() },
+    );
+    assertEquals(back.validityMonths, 12);
+    assertEquals((await getItem()).status, "ok");
   });
 
-  // ═══ 404 em mutações com ID inexistente ═══════════════════════════════════════
-
-  it("update - inspection inexistente returns 404", async () => {
+  it("update inspection - data no futuro returns 400", async () => {
     const e = await assertRejects(
       () =>
-        client.admin.updateInspection(NON_EXISTENT_ID, { description: "x" }, { headers: hdr() }),
+        client.admin.updateInspection(itemId, currentId, { doneDate: isoDaysFromToday(2) }, {
+          headers: hdr(),
+        }),
       ApiError,
     );
-    assertEquals(e.statusCode, 404);
+    assertEquals(e.statusCode, 400);
   });
 
-  it("activate - inspection inexistente returns 404", async () => {
+  it("update inspection - supplierId: null limpa a empresa", async () => {
+    const { data } = await client.admin.updateInspection(
+      itemId,
+      currentId,
+      { supplierId: null },
+      { headers: hdr() },
+    );
+    assertEquals(data.supplierId, null);
+    assertEquals(data.supplier, null);
+  });
+
+  it("update item - mudar a periodicidade não mexe nas inspeções já feitas", async () => {
+    const { data } = await client.admin.updateInspectionItem(
+      itemId,
+      { name: "Extintores (Bloco 2)", validityMonths: 24 },
+      { headers: hdr() },
+    );
+    assertEquals(data.name, "Extintores (Bloco 2)");
+    assertEquals(data.validityMonths, 24);
+    assertEquals(data.current?.validityMonths, 12);
+  });
+
+  // ═══ Ativar / desativar + filtros ═════════════════════════════════════════════
+
+  it("setup - segundo item, sem inspeção", async () => {
+    const { data } = await client.admin.createInspectionItem(
+      { name: "Elevador", validityMonths: 24 },
+      { headers: hdr() },
+    );
+    otherItemId = data.id;
+  });
+
+  it("list - filtros por estado", async () => {
+    const ok = await client.admin.listInspectionItems({ status: "ok" }, { headers: hdr() });
+    assertEquals(ok.data.map((i) => i.id), [itemId]);
+    const missing = await client.admin.listInspectionItems({ status: "missing" }, {
+      headers: hdr(),
+    });
+    assertEquals(missing.data.map((i) => i.id), [otherItemId]);
+  });
+
+  it("deactivate - item sem inspeção deixa de contar", async () => {
+    const { data } = await client.admin.deactivateInspectionItem(otherItemId, { headers: hdr() });
+    assertEquals(data.isActive, false);
+    assertEquals(data.status, "inactive");
+    const { data: count } = await client.admin.countInspectionAlerts({ headers: hdr() });
+    assertEquals(count.count, 0);
+  });
+
+  it("activate - volta ao estado real", async () => {
+    const { data } = await client.admin.activateInspectionItem(otherItemId, { headers: hdr() });
+    assertEquals(data.status, "missing");
+  });
+
+  // ═══ 404 ══════════════════════════════════════════════════════════════════════
+
+  it("update item inexistente returns 404", async () => {
     const e = await assertRejects(
-      () => client.admin.activateInspection(NON_EXISTENT_ID, { headers: hdr() }),
+      () => client.admin.updateInspectionItem(NON_EXISTENT_ID, { name: "x" }, { headers: hdr() }),
       ApiError,
     );
     assertEquals(e.statusCode, 404);
   });
 
-  it("deactivate - inspection inexistente returns 404", async () => {
+  it("activate item inexistente returns 404", async () => {
     const e = await assertRejects(
-      () => client.admin.deactivateInspection(NON_EXISTENT_ID, { headers: hdr() }),
+      () => client.admin.activateInspectionItem(NON_EXISTENT_ID, { headers: hdr() }),
       ApiError,
     );
     assertEquals(e.statusCode, 404);
   });
 
-  it("delete - inspection inexistente returns 404", async () => {
+  it("delete item inexistente returns 404", async () => {
     const e = await assertRejects(
-      () => client.admin.deleteInspection(NON_EXISTENT_ID, { headers: hdr() }),
+      () => client.admin.deleteInspectionItem(NON_EXISTENT_ID, { headers: hdr() }),
       ApiError,
     );
     assertEquals(e.statusCode, 404);
   });
 
-  // ═══ Attachments ═════════════════════════════════════════════════════════════
+  it("update inspection pelo item errado returns 404", async () => {
+    // A inspeção é do primeiro item: o caminho do segundo não lhe chega.
+    const e = await assertRejects(
+      () =>
+        client.admin.updateInspection(otherItemId, currentId, { notes: "x" }, { headers: hdr() }),
+      ApiError,
+    );
+    assertEquals(e.statusCode, 404);
+  });
 
-  it("attachment - upload em inspection inexistente returns 404", async () => {
+  // ═══ Anexos ═══════════════════════════════════════════════════════════════════
+
+  it("attachment - upload em inspeção inexistente returns 404", async () => {
     const e = await assertRejects(
       () =>
         client.admin.addInspectionAttachment(
+          itemId,
           NON_EXISTENT_ID,
           MIN_PDF_BYTES,
           "x.pdf",
@@ -448,42 +423,42 @@ describe("admin inspections", () => {
     assertEquals(e.statusCode, 404);
   });
 
-  it("attachment - upload PDF", async () => {
-    const { data, status } = await client.admin.addInspectionAttachment(
-      inspectionId,
+  it("attachment - upload PDF e PNG ficam na inspeção", async () => {
+    const { status } = await client.admin.addInspectionAttachment(
+      itemId,
+      currentId,
       MIN_PDF_BYTES,
-      "certificado-2026.pdf",
+      "relatorio-2026.pdf",
       "application/pdf",
       { headers: hdr() },
     );
     assertEquals(status, 201);
-    assertEquals(data.attachments.length, 1);
-    assertEquals(data.attachments[0].filename, "certificado-2026.pdf");
-    assertEquals(data.attachments[0].mimeType, "application/pdf");
-    assertEquals(data.attachments[0].fileSize, MIN_PDF_BYTES.byteLength);
-    // Data de upload presente (o template da listagem mostra-a).
-    assertEquals(typeof data.attachments[0].createdAt, "string");
-    attachmentPdfId = data.attachments[0].id;
-  });
-
-  it("attachment - upload PNG (mime diferente, ainda aceita)", async () => {
-    const { data } = await client.admin.addInspectionAttachment(
-      inspectionId,
+    await client.admin.addInspectionAttachment(
+      itemId,
+      currentId,
       MIN_PNG_BYTES,
       "foto-extintor.png",
       "image/png",
       { headers: hdr() },
     );
-    assertEquals(data.attachments.length, 2);
-    const png = data.attachments.find((a) => a.filename === "foto-extintor.png");
-    assertEquals(png?.mimeType, "image/png");
+    const { data } = await client.admin.getInspectionItem(itemId, { headers: hdr() });
+    const atts = data.current!.attachments;
+    assertEquals(atts.length, 2);
+    const pdf = atts.find((a) => a.filename === "relatorio-2026.pdf")!;
+    assertEquals(pdf.mimeType, "application/pdf");
+    assertEquals(pdf.fileSize, MIN_PDF_BYTES.byteLength);
+    assertEquals(typeof pdf.createdAt, "string");
+    // A inspeção antiga continua sem anexos.
+    assertEquals(data.inspections?.find((i) => i.id === olderId)?.attachments, []);
+    attachmentPdfId = pdf.id;
   });
 
   it("attachment - upload empty file rejected (400)", async () => {
     const e = await assertRejects(
       () =>
         client.admin.addInspectionAttachment(
-          inspectionId,
+          itemId,
+          currentId,
           new Uint8Array(0),
           "vazio.txt",
           "text/plain",
@@ -496,15 +471,13 @@ describe("admin inspections", () => {
 
   it("attachment - file too large rejected (413)", async () => {
     // Acima do limite UPLOAD_MAX_MB (default 20MB, ver `config/env.ts`).
-    // 21MB com prefixo PDF válido - o size check dispara antes do MIME
-    // matching mas precisamos do magic bytes correctos caso o limite suba.
-    const sizeMb = 21;
-    const huge = new Uint8Array(sizeMb * 1024 * 1024).fill(0x41);
+    const huge = new Uint8Array(21 * 1024 * 1024).fill(0x41);
     huge.set(MIN_PDF_BYTES.subarray(0, 8), 0); // %PDF-1.4 prefix
     const e = await assertRejects(
       () =>
         client.admin.addInspectionAttachment(
-          inspectionId,
+          itemId,
+          currentId,
           huge,
           "muito-grande.pdf",
           "application/pdf",
@@ -516,33 +489,33 @@ describe("admin inspections", () => {
   });
 
   it("attachment - download PDF returns content + correct mime", async () => {
-    const r = await fetch(
-      `${BASE_URL}/v1/admin/condominiums/${fx.condominium.id}/inspections/${inspectionId}/attachments/${attachmentPdfId}`,
-      { headers: MASTER as HeadersInit },
-    );
+    const r = await fetch(attUrl(currentId, attachmentPdfId), { headers: MASTER as HeadersInit });
     assertEquals(r.status, 200);
     assertEquals(r.headers.get("content-type"), "application/pdf");
     const buf = new Uint8Array(await r.arrayBuffer());
     assertEquals(buf.byteLength, MIN_PDF_BYTES.byteLength);
   });
 
+  it("attachment - download pela inspeção errada returns 404", async () => {
+    const r = await fetch(attUrl(olderId, attachmentPdfId), { headers: MASTER as HeadersInit });
+    assertEquals(r.status, 404);
+    await r.body?.cancel();
+  });
+
   it("attachment - delete one keeps the other", async () => {
     const { status } = await client.admin.deleteInspectionAttachment(
-      inspectionId,
+      itemId,
+      currentId,
       attachmentPdfId,
       { headers: hdr() },
     );
     assertEquals(status, 204);
-    const { data } = await client.admin.getInspection(inspectionId, { headers: hdr() });
-    assertEquals(data.attachments.length, 1);
-    assertEquals(data.attachments[0].mimeType, "image/png");
+    const { data } = await client.admin.getInspectionItem(itemId, { headers: hdr() });
+    assertEquals(data.current?.attachments.map((a) => a.mimeType), ["image/png"]);
   });
 
   it("attachment - download deleted returns 404", async () => {
-    const r = await fetch(
-      `${BASE_URL}/v1/admin/condominiums/${fx.condominium.id}/inspections/${inspectionId}/attachments/${attachmentPdfId}`,
-      { headers: MASTER as HeadersInit },
-    );
+    const r = await fetch(attUrl(currentId, attachmentPdfId), { headers: MASTER as HeadersInit });
     assertEquals(r.status, 404);
     await r.body?.cancel();
   });
@@ -550,29 +523,55 @@ describe("admin inspections", () => {
   it("attachment - delete inexistente returns 404", async () => {
     const e = await assertRejects(
       () =>
-        client.admin.deleteInspectionAttachment(
-          inspectionId,
-          "att_does_not_exist",
-          { headers: hdr() },
-        ),
+        client.admin.deleteInspectionAttachment(itemId, currentId, "att_does_not_exist", {
+          headers: hdr(),
+        }),
       ApiError,
     );
     assertEquals(e.statusCode, 404);
   });
 
-  // ═══ Cleanup principal ═══════════════════════════════════════════════════════
+  // ═══ Apagar ═══════════════════════════════════════════════════════════════════
 
-  it("delete inspection - returns 204", async () => {
-    const { status } = await client.admin.deleteInspection(inspectionId, { headers: hdr() });
+  it("delete inspection - a anterior volta a ser a atual", async () => {
+    const { status } = await client.admin.deleteInspection(itemId, currentId, { headers: hdr() });
     assertEquals(status, 204);
+    const { data } = await client.admin.getInspectionItem(itemId, { headers: hdr() });
+    assertEquals(data.current?.id, olderId);
+    assertEquals(data.inspections?.length, 1);
+    // A antiga venceu há um mês.
+    assertEquals(data.status, "expired");
   });
 
-  it("get - deleted returns 404", async () => {
+  it("delete item - apaga também as inspeções e os anexos", async () => {
+    await client.admin.addInspectionAttachment(
+      itemId,
+      olderId,
+      MIN_PDF_BYTES,
+      "antigo.pdf",
+      "application/pdf",
+      { headers: hdr() },
+    );
+    const { data: before } = await client.admin.getInspectionItem(itemId, { headers: hdr() });
+    const attId = before.current!.attachments[0].id;
+
+    const { status } = await client.admin.deleteInspectionItem(itemId, { headers: hdr() });
+    assertEquals(status, 204);
+
     const e = await assertRejects(
-      () => client.admin.getInspection(inspectionId, { headers: hdr() }),
+      () => client.admin.getInspectionItem(itemId, { headers: hdr() }),
       ApiError,
     );
     assertEquals(e.statusCode, 404);
+    const rows = await sqlExec(
+      `SELECT count(*) FROM core.inspection WHERE inspection_item_id = '${itemId}' ` +
+        `AND deleted_at IS NULL`,
+    );
+    assertEquals(rows.trim(), "0");
+    const att = await sqlExec(
+      `SELECT deleted_at IS NOT NULL FROM core.attachment WHERE id = '${attId}'`,
+    );
+    assertEquals(att.trim(), "t");
   });
 
   it("teardown - delete condominium", async () => {
@@ -582,7 +581,7 @@ describe("admin inspections", () => {
 
 // ═══ Auth: 401 sem Bearer + 403 manager doutro condo ════════════════════════
 
-describe("admin inspections - auth", () => {
+describe("admin inspection items - auth", () => {
   let condoAId = "";
   let condoBId = "";
   const mgrId = "usr_insp_mgrA";
@@ -615,30 +614,30 @@ describe("admin inspections - auth", () => {
   });
 
   it("sem Bearer → 401", async () => {
-    const r = await fetch(`${BASE_URL}/v1/admin/condominiums/${condoAId}/inspections`);
+    const r = await fetch(`${BASE_URL}/v1/admin/condominiums/${condoAId}/inspection-items`);
     assertEquals(r.status, 401);
     await r.body?.cancel();
   });
 
   it("Bearer inválido → 401", async () => {
-    const r = await fetch(`${BASE_URL}/v1/admin/condominiums/${condoAId}/inspections`, {
+    const r = await fetch(`${BASE_URL}/v1/admin/condominiums/${condoAId}/inspection-items`, {
       headers: { Authorization: "Bearer invalid_token_xyz" },
     });
     assertEquals(r.status, 401);
     await r.body?.cancel();
   });
 
-  it("manager de A → list inspections de A retorna 200", async () => {
-    const { status } = await client.admin.listInspections({}, {
+  it("manager de A → list de A retorna 200", async () => {
+    const { status } = await client.admin.listInspectionItems({}, {
       headers: { Authorization: `Bearer ${mgrToken}`, "x-condominium-id": condoAId },
     });
     assertEquals(status, 200);
   });
 
-  it("manager de A → list inspections de B retorna 403", async () => {
+  it("manager de A → list de B retorna 403", async () => {
     const e = await assertRejects(
       () =>
-        client.admin.listInspections({}, {
+        client.admin.listInspectionItems({}, {
           headers: { Authorization: `Bearer ${mgrToken}`, "x-condominium-id": condoBId },
         }),
       ApiError,
