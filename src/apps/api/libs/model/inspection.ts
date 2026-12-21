@@ -8,6 +8,8 @@ export const inspectionItemCreateSchema = z.object({
   validityMonths,
   notifyDaysBefore: z.number().int().min(0).max(365).optional(),
   notes: z.string().max(2000).nullable().optional(),
+  /** Por omissão, ativo: aparece aos condóminos e conta para os alertas. */
+  isActive: z.boolean().optional(),
 });
 
 export const inspectionItemUpdateSchema = z.object({
@@ -15,6 +17,7 @@ export const inspectionItemUpdateSchema = z.object({
   validityMonths: validityMonths.optional(),
   notifyDaysBefore: z.number().int().min(0).max(365).optional(),
   notes: z.string().max(2000).nullable().optional(),
+  isActive: z.boolean().optional(),
 });
 
 export const inspectionCreateSchema = z.object({

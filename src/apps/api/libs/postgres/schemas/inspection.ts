@@ -8,6 +8,11 @@ const schema = pgSchema("core");
 export const inspectionItem = schema.table("inspection_item", {
   id: text("id").default(sql`public.nanoid(10)`).primaryKey(),
   condominiumId: text("condominium_id").notNull(),
+
+  // Identificador humano per-condomínio (ADR 0023/0044). Atribuído pelo trigger
+  // BEFORE INSERT do component 019. Formato: `I` + 3 dígitos base-36.
+  code: varchar("code", { length: 10 }),
+
   name: text("name").notNull(),
 
   /** Periodicidade por omissão, pré-preenchida em cada inspeção nova. */
@@ -30,11 +35,6 @@ export const inspection = schema.table("inspection", {
   id: text("id").default(sql`public.nanoid(10)`).primaryKey(),
   condominiumId: text("condominium_id").notNull(),
   inspectionItemId: text("inspection_item_id").notNull(),
-
-  // Identificador humano per-condomínio (ADR 0023). Atribuído pelo trigger
-  // BEFORE INSERT do component 019. Formato: `I` + 3 dígitos base-36.
-  code: varchar("code", { length: 10 }),
-
   doneDate: date("done_date").notNull(),
   validityMonths: integer("validity_months").notNull(),
   /** done_date + validity_months, calculada pela BD. */

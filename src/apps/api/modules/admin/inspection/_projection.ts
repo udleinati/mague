@@ -57,7 +57,6 @@ export function formatInspectionForResponse(
 ) {
   return {
     id: row.id,
-    code: row.code ?? null,
     inspectionItemId: row.inspectionItemId,
     doneDate: row.doneDate,
     validityMonths: row.validityMonths,
@@ -85,6 +84,7 @@ export function formatInspectionItemForResponse(
   const validUntil = current?.validUntil ?? null;
   return {
     id: item.id,
+    code: item.code ?? null,
     condominiumId: item.condominiumId,
     name: item.name,
     validityMonths: item.validityMonths,

@@ -613,18 +613,18 @@ para zona comum). Apenas admin altera. CHECK constraint força `unit_id NOT NULL
 os condóminos".
 
 **Inspection item:** Equipamento ou instalação com inspeção obrigatória (extintores, deteção de
-incêndio, elevador, gás, eletricidade, etc.). Tem `name`, periodicidade por omissão
-(`validity_months`), `notify_days_before` (alerta antecipado), notas e `is_active`. Sem código
-humano. O estado (`ok`, `due_soon`, `expired`, `missing`, `inactive`) vem da **Inspection** atual (a
-de `done_date` mais recente). Schema: `core.inspection_item`. PT: "item de inspeção". _Avoid_:
-categoria, tipo, equipamento (como nome de entidade). Ver
-[ADR 0044](docs/adr/0044-inspection-item-and-inspections.md).
+incêndio, elevador, gás, eletricidade, etc.). Tem código humano `I` + 3 dígitos (ver **Entity
+code**), `name`, periodicidade por omissão (`validity_months`), `notify_days_before` (alerta
+antecipado), notas e `is_active` (nasce ativo). O estado (`ok`, `due_soon`, `expired`, `missing`,
+`inactive`) vem da **Inspection** atual (a de `done_date` mais recente). Schema:
+`core.inspection_item`. PT: "item de inspeção". _Avoid_: categoria, tipo, equipamento (como nome de
+entidade). Ver [ADR 0044](docs/adr/0044-inspection-item-and-inspections.md).
 
 **Inspection:** Uma inspeção feita a um **Inspection item**: `done_date`, validade em meses
 (`validity_months`), `valid_until` gerado (`done_date` + validade), empresa opcional
-(`supplier_id`), observações, anexos (o relatório) e código humano `I` + 3 dígitos (ver **Entity
-code**). O conjunto forma o histórico do item. Schema: `core.inspection`. PT: "inspeção" ou
-"vistoria". _Avoid_: check, audit, review, certificação.
+(`supplier_id`), observações e anexos (o relatório). Sem código: identifica-se pelo item e pela
+data. O conjunto forma o histórico do item. Schema: `core.inspection`. PT: "inspeção" ou "vistoria".
+_Avoid_: check, audit, review, certificação.
 
 **Pathology:** Defeito ou anomalia física observada na construção do edifício (fissura, infiltração,
 descolagem de azulejo, eflorescência, oxidação de armadura, humidade, fungos, deformação

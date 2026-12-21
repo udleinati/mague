@@ -5,6 +5,7 @@ import { render } from "./render.ts";
 import { testAdminNav } from "./_admin_nav_fixture.ts";
 import {
   daysLeftLabel,
+  itemBody,
   sortByUrgency,
   validityLabel,
   viewHelpers,
@@ -15,7 +16,6 @@ const base = { currentCondominiumId: "c1", adminNav: testAdminNav, ...viewHelper
 
 const inspection = (id: string, doneDate: string, over: Partial<Inspection> = {}): Inspection => ({
   id,
-  code: `I00${id}`,
   inspectionItemId: "it1",
   doneDate,
   validityMonths: 12,
@@ -31,6 +31,7 @@ const inspection = (id: string, doneDate: string, over: Partial<Inspection> = {}
 
 const item = (over: Partial<InspectionItem> = {}): InspectionItem => ({
   id: "it1",
+  code: "I004",
   condominiumId: "c1",
   name: "Extintores",
   validityMonths: 24,
@@ -141,4 +142,39 @@ Deno.test("rótulos: validade em anos quando é múltiplo de 12, dias que faltam
     "venceu há 3 dias",
     null,
   ]);
+});
+
+Deno.test("lista: o código é do item e mostra-se ao lado do nome", async () => {
+  const html = await render("pages/inspection/list.vto", { ...base, items: [item()], summary });
+  const row = html.slice(html.indexOf("<tbody>"));
+  assert(row.indexOf("I004") < row.indexOf("Extintores"));
+});
+
+const toggle = (html: string) => {
+  const modal = html.slice(html.indexOf('id="modal_inspection_item"'));
+  return modal.match(/<input type="checkbox" name="isActive"[^>]*>/)?.[0] ?? "";
+};
+
+Deno.test("novo item: a opção Ativo vem ligada, o item nasce ativo", async () => {
+  const html = await render("pages/inspection/list.vto", { ...base, items: [], summary });
+  assertStringIncludes(toggle(html), "checked");
+});
+
+Deno.test("editar item: a opção Ativo mostra o estado atual e grava-se pelo mesmo form", async () => {
+  const show = (isActive: boolean) =>
+    render("pages/inspection/show.vto", {
+      ...base,
+      item: item({ isActive, status: isActive ? "missing" : "inactive" }),
+      suppliers: [],
+      today: "2026-12-21",
+    });
+  assertStringIncludes(toggle(await show(true)), "checked");
+  assert(!toggle(await show(false)).includes("checked"));
+  assertStringIncludes(await show(true), 'action="/admin/c/c1/inspections/it1"');
+});
+
+Deno.test("form do item: desligar Ativo envia isActive false, ligado envia true", () => {
+  const form = { name: "Ventiladores", validityMonths: "12" };
+  assertEquals(itemBody(form).isActive, false);
+  assertEquals(itemBody({ ...form, isActive: "on" }).isActive, true);
 });

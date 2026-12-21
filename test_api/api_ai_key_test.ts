@@ -691,7 +691,7 @@ describe("API key para IA", () => {
     assertEquals(author, `${write.id} ${a.userId}`);
   });
 
-  it("o que a key cria só a administração vê", async () => {
+  it("o que a key cria só a administração vê (o item de inspeção, só se o pedir inativo)", async () => {
     const r = await call("POST", condo(a.cid, "/tickets"), bearer(write.key), {
       title: "Porta da garagem",
       category: "parking",
@@ -703,15 +703,44 @@ describe("API key para IA", () => {
       affectsCommonArea: true,
     });
     assertEquals(p.body.data.status, "draft");
-    const text = "Vistoria criada pela IA";
-    const body = { name: text, validityMonths: 12 };
-    const i = await call("POST", condo(a.cid, "/inspection-items"), bearer(write.key), body);
-    assertEquals(i.body.data.isActive, false);
     const portal = () => call("GET", condo(a.cid, "/inspection-items/portal"), a.session);
-    assert(!(await portal()).text.includes(text));
-    // Controlo: criado por uma pessoa, continua a aparecer logo.
-    await call("POST", condo(a.cid, "/inspection-items"), a.session, body);
-    assertStringIncludes((await portal()).text, text);
+    const hidden = { name: "Pára-raios pedido inativo", validityMonths: 12, isActive: false };
+    const off = await call("POST", condo(a.cid, "/inspection-items"), bearer(write.key), hidden);
+    assertEquals([off.status, off.body.data.isActive], [201, false]);
+    assert(!(await portal()).text.includes(hidden.name));
+    // Sem isActive nasce ativo e aparece logo aos condóminos, como na aplicação.
+    const shown = { name: "Ventilação da garagem", validityMonths: 12 };
+    const on = await call("POST", condo(a.cid, "/inspection-items"), bearer(write.key), shown);
+    assertEquals([on.body.data.isActive, on.body.data.status], [true, "missing"]);
+    assertStringIncludes((await portal()).text, shown.name);
+  });
+
+  it("item de inspeção: a key de escrita ativa e desativa, e fica registado quem e quando", async () => {
+    const path = condo(a.cid, `/inspection-items/${a.ids.itemId}`);
+    const read403 = await call("PATCH", path, bearer(read.key), { isActive: false });
+    assertEquals([read403.status, read403.body.error.code], [403, "READ_ONLY_KEY"]);
+
+    const off = await call("PATCH", path, bearer(write.key), { isActive: false });
+    assertEquals([off.status, off.body.data.isActive, off.body.data.status], [
+      200,
+      false,
+      "inactive",
+    ]);
+    const on = await call("PATCH", path, bearer(write.key), { isActive: true });
+    assertEquals([on.status, on.body.data.isActive], [200, true]);
+    assert(on.body.data.status !== "inactive");
+
+    const log = await sqlExec(
+      `SELECT string_agg((diff->'after'->>'is_active') || ' ' || (actor->>'api_key_id') || ' ' ||
+              (actor->>'user_id') || ' ' || (created_at IS NOT NULL), ',' ORDER BY id)
+         FROM audit.cdc_log
+        WHERE table_name = 'inspection_item' AND row_id = '${a.ids.itemId}'
+          AND diff->'after' ? 'is_active'`,
+    );
+    assertEquals(
+      log.split(",").slice(-2),
+      [`false ${write.id} ${a.userId} true`, `true ${write.id} ${a.userId} true`],
+    );
   });
 
   it("a foto de uma fatura vira uma despesa por pagar, com a foto reduzida em anexo", async () => {

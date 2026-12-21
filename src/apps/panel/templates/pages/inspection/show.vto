@@ -8,6 +8,7 @@
   {{ layout "partials/page_header.vto" {
     title: item.name,
     scale: "detail",
+    code: item.code,
     breadcrumbs: [
       { label: "Inspeções", href: "/admin/c/" + currentCondominiumId + "/inspections" },
       { label: item.name },
@@ -45,7 +46,6 @@
           <strong class="tabular-nums">{{ _cur.doneDate |> formatDate }}</strong>
           {{ if _cur.supplier }}· {{ _cur.supplier.name }}{{ /if }}
           · validade {{ validityLabel(_cur.validityMonths) }}
-          <span class="ml-2 font-mono text-[10px] text-base-content/40">{{ _cur.code }}</span>
         </div>
         <div class="text-sm mt-1 tabular-nums">
           Válida até <strong>{{ _cur.validUntil |> formatDate }}</strong>
@@ -102,7 +102,6 @@
                   <td class="pl-5 whitespace-nowrap tabular-nums">
                     {{ ins.doneDate |> formatDate }}
                     {{ if item.current && ins.id === item.current.id }}<span class="ml-1 text-[10px] uppercase tracking-wider text-primary font-semibold">atual</span>{{ /if }}
-                    <div class="font-mono text-[10px] text-base-content/40">{{ ins.code }}</div>
                   </td>
                   <td>
                     {{ if ins.supplier }}{{ ins.supplier.name }}{{ else }}<span class="text-base-content/30">-</span>{{ /if }}

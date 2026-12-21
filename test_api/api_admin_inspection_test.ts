@@ -186,12 +186,28 @@ describe("admin inspection items", () => {
     assertEquals(data.current, null);
     assertEquals(data.daysLeft, null);
     assertEquals(data.inspections, []);
+    // O código é do item (ADR 0044): é por ele que a administração o reconhece.
+    assertEquals(/^I[0-9A-Z]{3,}$/.test(data.code ?? ""), true);
     itemId = data.id;
   });
 
-  it("alerts/count - item ativo sem inspeção conta como alerta", async () => {
-    const { data } = await client.admin.countInspectionAlerts({ headers: hdr() });
-    assertEquals(data.count, 1);
+  it("alerts/count - item ativo sem inspeção conta uma vez, por mais que se leia", async () => {
+    for (let i = 0; i < 3; i++) {
+      const { data } = await client.admin.countInspectionAlerts({ headers: hdr() });
+      assertEquals(data.count, 1);
+    }
+  });
+
+  it("create item - isActive: false nasce inativo e não conta para alertas", async () => {
+    const { data, status } = await client.admin.createInspectionItem(
+      { name: "Pára-raios", validityMonths: 48, isActive: false },
+      { headers: hdr() },
+    );
+    assertEquals(status, 201);
+    assertEquals([data.isActive, data.status], [false, "inactive"]);
+    const { data: count } = await client.admin.countInspectionAlerts({ headers: hdr() });
+    assertEquals(count.count, 1);
+    await client.admin.deleteInspectionItem(data.id, { headers: hdr() });
   });
 
   // ═══ Registar inspeções ═══════════════════════════════════════════════════════
@@ -261,7 +277,7 @@ describe("admin inspection items", () => {
     assertEquals(data.validityMonths, 12);
     assertEquals(data.validUntil, addMonths(doneDate, 12));
     assertEquals(data.supplier?.name, "Extintores Teste, Lda");
-    assertEquals(data.code?.startsWith("I"), true);
+    assertEquals("code" in data, false);
     currentId = data.id;
 
     const item = await getItem();
@@ -335,6 +351,23 @@ describe("admin inspection items", () => {
     assertEquals(data.name, "Extintores (Bloco 2)");
     assertEquals(data.validityMonths, 24);
     assertEquals(data.current?.validityMonths, 12);
+  });
+
+  it("update item - isActive desativa e reativa sem mexer no histórico nem no estado", async () => {
+    const before = (await client.admin.getInspectionItem(itemId, { headers: hdr() })).data;
+    assertEquals(before.status, "ok");
+
+    const off = await client.admin.updateInspectionItem(itemId, { isActive: false }, {
+      headers: hdr(),
+    });
+    assertEquals([off.data.isActive, off.data.status], [false, "inactive"]);
+
+    const on = await client.admin.updateInspectionItem(itemId, { isActive: true }, {
+      headers: hdr(),
+    });
+    assertEquals([on.data.isActive, on.data.status], [true, "ok"]);
+    assertEquals(on.data.current?.id, before.current?.id);
+    assertEquals(on.data.inspections, before.inspections);
   });
 
   // ═══ Ativar / desativar + filtros ═════════════════════════════════════════════

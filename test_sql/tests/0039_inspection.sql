@@ -3,12 +3,12 @@
 -- Item de inspeção (o que se inspeciona) e inspeções feitas:
 --   • Defaults do item (aviso 30 dias, ativo) e limites de periodicidade/aviso
 --   • valid_until calculado pela BD a partir da data e da validade em meses
---   • Inspeção sem item ou sem data é recusada; código I + base-36 atribuído
+--   • Inspeção sem item ou sem data é recusada; o código I + base-36 é do item
 --   • Tenant guard: inspeção não aponta para item de outro condomínio
 --   • Audit capta escritas no item
 
 BEGIN;
-SELECT plan(13);
+SELECT plan(14);
 
 -- ═══ Setup ════════════════════════════════════════════════════════════════════
 INSERT INTO core.condominium (id, name) VALUES ('cd_insp', 'Inspection Test'), ('cd_other', 'Outro');
@@ -77,10 +77,17 @@ SELECT throws_ok(
   'valid_until não se escreve à mão'
 );
 
-SELECT matches(
-  (SELECT code FROM core.inspection WHERE id = 'insp_t1'),
-  '^I[0-9A-Z]{3,}$',
-  'inspeção recebe código I + base-36'
+SELECT is(
+  (SELECT code FROM core.inspection_item WHERE id = 'it_t1'),
+  'I001',
+  'item recebe código I + base-36, o primeiro do condomínio'
+);
+INSERT INTO core.inspection_item (id, condominium_id, name, validity_months, created_by)
+VALUES ('it_t2', 'cd_insp', 'Elevador', 24, '{}'::jsonb);
+SELECT is(
+  (SELECT code FROM core.inspection_item WHERE id = 'it_t2'),
+  'I002',
+  'as inspeções não gastam números: o item seguinte é I002'
 );
 
 -- ═══ Inspeção: obrigatórios e tenant guard ════════════════════════════════════

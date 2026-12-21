@@ -778,8 +778,6 @@ export type InspectionItemStatus = "inactive" | "missing" | "ok" | "due_soon" | 
 
 export interface Inspection {
   id: string;
-  /** Identificador humano per-condomínio: I001..IZZZ (ADR 0023). */
-  code: string | null;
   inspectionItemId: string;
   doneDate: string;
   validityMonths: number;
@@ -797,6 +795,8 @@ export interface Inspection {
 /** O que se inspeciona ("Extintores"). O estado vem da inspeção atual (a mais recente). */
 export interface InspectionItem {
   id: string;
+  /** Identificador humano per-condomínio: I001..IZZZ (ADR 0023, 0044). */
+  code: string | null;
   condominiumId: string;
   name: string;
   /** Periodicidade por omissão das inspeções novas. */

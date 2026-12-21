@@ -2,7 +2,7 @@
 
 import { render } from "$panel/render.ts";
 import type { InspectionItem, InspectionItemStatus } from "$shared/client/mod.ts";
-import { parseFormInt, parseFormString } from "$panel/libs/form_parsing.ts";
+import { parseFormBool, parseFormInt, parseFormString } from "$panel/libs/form_parsing.ts";
 import { proxyDownload } from "$panel/libs/download_proxy.ts";
 import { listAccessibleCondominiums } from "./auth.ts";
 import { client } from "$panel/client.ts";
@@ -103,7 +103,7 @@ export async function showPage(itemId: string): Promise<string> {
 
 // ─── Item ────────────────────────────────────────────────────────────────
 
-function itemBody(form: Record<string, string | File>) {
+export function itemBody(form: Record<string, string | File>) {
   const name = parseFormString(form, "name");
   const validityMonths = parseFormInt(form, "validityMonths");
   if (!name) throw new Error("O nome é obrigatório.");
@@ -113,6 +113,8 @@ function itemBody(form: Record<string, string | File>) {
     validityMonths,
     notifyDaysBefore: parseFormInt(form, "notifyDaysBefore", { default: 30 }),
     notes: parseFormString(form, "notes", { emptyAsNull: true }),
+    // Checkbox do modal: marcado por omissão ao criar, reflete o estado ao editar.
+    isActive: parseFormBool(form, "isActive"),
   };
 }
 
