@@ -511,12 +511,12 @@ export class PortalResource {
     return validateResponse(r);
   }
 
-  /** Documentos públicos do condomínio (nivel-condomínio, sem unit). */
-  async listDocuments(
+  /** Pastas públicas do condomínio, com os documentos (nível condomínio, sem unit). */
+  async listDocumentFolders(
     requestInit: RequestInit = {},
-  ): AsyncResult<import("./types.ts").Document[]> {
+  ): AsyncResult<import("./types.ts").PortalDocumentFolder[]> {
     const r = await this.httpClient.get(
-      `${this.basePathFor(requestInit)}/documents`,
+      `${this.basePathFor(requestInit)}/document-folders`,
       requestInit,
     );
     return validateResponse(r);

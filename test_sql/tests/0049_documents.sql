@@ -1,113 +1,109 @@
--- 0049_documents.sql - invariantes do core.document.
+-- 0049_documents.sql - invariantes de core.document_folder e core.document.
 --
 -- Cobre:
---   1. Multi-tenant: FK condominium_id obrigatório.
---   2. Categoria CHECK constraint (allow-list fechada).
---   3. is_public default false.
---   4. published_at default CURRENT_DATE.
---   5. attachment entity_type='document' agora aceito.
---   6. Audit attach automático ao INSERT (event trigger).
---   7. Soft-delete preserva row.
+--   1. Pasta nova nasce privada: nada aparece no portal sem o admin decidir.
+--   2. Nome da pasta único por condomínio (sem distinguir maiúsculas), só entre as ativas.
+--   3. Documento vive sempre numa pasta do mesmo condomínio (FK + tenant guard).
+--   4. Data do documento opcional e sem valor por omissão.
+--   5. Audit automático e soft-delete preservam o histórico.
 
 BEGIN;
-SELECT plan(12);
+SELECT plan(13);
 
--- Setup
-INSERT INTO core.condominium (id, name) VALUES ('cd_doc', 'Doc Test');
-INSERT INTO core.condominium (id, name) VALUES ('cd_doc2', 'Other Tenant');
+INSERT INTO core.condominium (id, name) VALUES ('cd_doc', 'Doc Test'), ('cd_doc2', 'Outro');
 
--- ═══ 1: INSERT mínimo aceita ═══════════════════════════════════════════════
-INSERT INTO core.document (id, condominium_id, title, created_by)
-  VALUES ('d1', 'cd_doc', 'Acta 2026', '{"id":"u"}'::jsonb);
+-- ═══ 1: pasta nova é privada ═════════════════════════════════════════════════
+INSERT INTO core.document_folder (id, condominium_id, name, created_by)
+  VALUES ('f1', 'cd_doc', 'Atas', '{"id":"u"}'::jsonb);
 SELECT is(
-  (SELECT title FROM core.document WHERE id = 'd1'),
-  'Acta 2026',
-  'Documento mínimo persiste'
-);
-
--- ═══ 2: Defaults aplicados ═════════════════════════════════════════════════
-SELECT is(
-  (SELECT category FROM core.document WHERE id = 'd1'),
-  'other',
-  'category default = other'
-);
-SELECT is(
-  (SELECT is_public FROM core.document WHERE id = 'd1'),
+  (SELECT is_public FROM core.document_folder WHERE id = 'f1'),
   false,
-  'is_public default = false (privado)'
+  'Pasta nova nasce privada (is_public default false)'
 );
-SELECT is(
-  (SELECT published_at FROM core.document WHERE id = 'd1'),
-  CURRENT_DATE,
-  'published_at default = hoje'
-);
--- ═══ 3: Categoria fora do allow-list rejeita ════════════════════════════════
+
+-- ═══ 2: nome único por condomínio ════════════════════════════════════════════
 SELECT throws_ok(
-  $$ INSERT INTO core.document (condominium_id, title, category, created_by)
-     VALUES ('cd_doc', 'X', 'invalid_cat', '{"id":"u"}'::jsonb) $$,
+  $$ INSERT INTO core.document_folder (condominium_id, name, created_by)
+     VALUES ('cd_doc', 'ATAS', '{"id":"u"}'::jsonb) $$,
+  '23505',
+  NULL,
+  'Duas pastas ativas com o mesmo nome (só muda a capitalização) são recusadas'
+);
+SELECT lives_ok(
+  $$ INSERT INTO core.document_folder (condominium_id, name, created_by)
+     VALUES ('cd_doc2', 'Atas', '{"id":"u"}'::jsonb) $$,
+  'Outro condomínio pode ter uma pasta com o mesmo nome'
+);
+UPDATE core.document_folder SET deleted_at = now() WHERE id = 'f1';
+SELECT lives_ok(
+  $$ INSERT INTO core.document_folder (id, condominium_id, name, created_by)
+     VALUES ('f2', 'cd_doc', 'Atas', '{"id":"u"}'::jsonb) $$,
+  'O nome de uma pasta apagada pode ser reutilizado'
+);
+SELECT throws_ok(
+  $$ INSERT INTO core.document_folder (condominium_id, name, created_by)
+     VALUES ('cd_doc', '   ', '{"id":"u"}'::jsonb) $$,
   '23514',
   NULL,
-  'category fora do allow-list rejeitado pela CHECK'
+  'Pasta sem nome é recusada'
 );
 
--- ═══ 4: Multi-tenant - INSERT em condomínio inexistente rejeita ═════════════
+-- ═══ 3: documento numa pasta do mesmo condomínio ═════════════════════════════
+INSERT INTO core.document (id, condominium_id, folder_id, name, created_by)
+  VALUES ('d1', 'cd_doc', 'f2', 'Ata 1', '{"id":"u"}'::jsonb);
+SELECT is(
+  (SELECT folder_id FROM core.document WHERE id = 'd1'),
+  'f2',
+  'Documento guarda a pasta'
+);
 SELECT throws_ok(
-  $$ INSERT INTO core.document (condominium_id, title, created_by)
-     VALUES ('cd_inexistente', 'X', '{"id":"u"}'::jsonb) $$,
+  $$ INSERT INTO core.document (condominium_id, name, created_by)
+     VALUES ('cd_doc', 'Sem pasta', '{"id":"u"}'::jsonb) $$,
+  '23502',
+  NULL,
+  'Documento sem pasta é recusado'
+);
+SELECT throws_ok(
+  $$ INSERT INTO core.document (condominium_id, folder_id, name, created_by)
+     VALUES ('cd_doc', 'nao_existe', 'X', '{"id":"u"}'::jsonb) $$,
   '23503',
   NULL,
-  'FK condominium_id rejeita id inválido'
+  'Pasta inexistente é recusada pela FK'
+);
+SELECT throws_ok(
+  $$ INSERT INTO core.document (condominium_id, folder_id, name, created_by)
+     VALUES ('cd_doc', (SELECT id FROM core.document_folder WHERE condominium_id = 'cd_doc2'),
+             'Cruzado', '{"id":"u"}'::jsonb) $$,
+  '23514',
+  NULL,
+  'Documento não pode ficar numa pasta de outro condomínio (tenant guard)'
 );
 
--- ═══ 5: attachment entity_type='document' agora aceito ═════════════════════
+-- ═══ 4: data opcional ════════════════════════════════════════════════════════
+SELECT is(
+  (SELECT document_date FROM core.document WHERE id = 'd1'),
+  NULL::date,
+  'Sem data indicada, a data fica vazia (plantas e regulamentos não têm)'
+);
+
+-- ═══ 5: ficheiro, audit e soft-delete ════════════════════════════════════════
 SELECT lives_ok(
-  $$ INSERT INTO core.attachment (condominium_id, entity_type, entity_id,
-                                   filename, mime_type, storage_key,
-                                   file_size, created_by)
-     VALUES ('cd_doc', 'document', 'd1', 'acta.pdf', 'application/pdf',
+  $$ INSERT INTO core.attachment (condominium_id, entity_type, entity_id, filename, mime_type,
+                                   storage_key, file_size, created_by)
+     VALUES ('cd_doc', 'document', 'd1', 'ata.pdf', 'application/pdf',
              'cd_doc/documents/d1/x.pdf', 1024, '{"id":"u"}'::jsonb) $$,
-  'attachment.entity_type=document é aceito'
+  'O ficheiro do documento é um core.attachment (entity_type=document)'
 );
-
--- ═══ 6: Soft-delete preserva row ═══════════════════════════════════════════
-UPDATE core.document SET deleted_at = NOW() WHERE id = 'd1';
+SELECT is(
+  (SELECT count(*)::int FROM audit.cdc_log WHERE table_name = 'document_folder' AND row_id = 'f1'),
+  2, -- INSERT + UPDATE (soft-delete)
+  'Audit captou a criação e o apagar da pasta'
+);
+UPDATE core.document SET deleted_at = now() WHERE id = 'd1';
 SELECT is(
   (SELECT count(*)::int FROM core.document WHERE id = 'd1'),
   1,
-  'Soft-delete preserva row (não DELETE físico)'
-);
-
--- ═══ 7: Cross-tenant - document de outro condo NÃO aparece em filtro ═══════
-INSERT INTO core.document (id, condominium_id, title, created_by)
-  VALUES ('d2', 'cd_doc2', 'Outro tenant', '{"id":"u"}'::jsonb);
-SELECT is(
-  (SELECT count(*)::int FROM core.document
-   WHERE condominium_id = 'cd_doc' AND deleted_at IS NULL),
-  0,
-  'Filtro por cid não devolve documents de outro tenant'
-);
-
--- ═══ 8: Audit attach automático ═════════════════════════════════════════════
-SELECT is(
-  (SELECT count(*)::int FROM audit.cdc_log
-   WHERE table_name = 'document' AND row_id = 'd1'),
-  2, -- 1 INSERT + 1 UPDATE (soft-delete)
-  'Audit captou INSERT + UPDATE no documento'
-);
-
--- ═══ 9: is_public toggle reflete na query ═══════════════════════════════════
-INSERT INTO core.document (id, condominium_id, title, is_public, created_by)
-  VALUES ('d3', 'cd_doc', 'Publico', true, '{"id":"u"}'::jsonb);
-SELECT is(
-  (SELECT is_public FROM core.document WHERE id = 'd3'),
-  true,
-  'is_public=true persistido'
-);
-SELECT is(
-  (SELECT count(*)::int FROM core.document
-   WHERE condominium_id = 'cd_doc' AND is_public = true AND deleted_at IS NULL),
-  1,
-  'Filtro is_public=true devolve só públicos (1 row)'
+  'Soft-delete preserva o documento'
 );
 
 SELECT * FROM finish();

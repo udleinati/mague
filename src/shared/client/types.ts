@@ -322,27 +322,45 @@ export interface Ticket {
   updatedBy: { id: string; email: string | null; ip: string | null } | null;
 }
 
-export type DocumentCategory =
-  | "minutes"
-  | "regulation"
-  | "contract"
-  | "budget"
-  | "insurance"
-  | "plant"
-  | "other";
-
-export interface Document {
+/** Pasta de documentos ("Atas", "Plantas"). A visibilidade no portal é da pasta. */
+export interface DocumentFolder {
   id: string;
-  condominiumId: string;
-  title: string;
-  description: string | null;
-  category: DocumentCategory;
+  name: string;
+  note: string | null;
   isPublic: boolean;
-  publishedAt: string;
+  documentCount: number;
   createdAt: string;
   updatedAt: string;
-  createdBy: { id: string; email: string | null; ip: string | null } | null;
-  updatedBy: { id: string; email: string | null; ip: string | null } | null;
+}
+
+/** Um ficheiro numa pasta. `filename`/`mimeType`/`fileSize` são do ficheiro em si. */
+export interface Document {
+  id: string;
+  folderId: string;
+  name: string;
+  date: string | null;
+  note: string | null;
+  filename: string | null;
+  mimeType: string | null;
+  fileSize: number | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DocumentFolderDetail extends DocumentFolder {
+  documents: Document[];
+}
+
+export interface DocumentDetail extends Document {
+  folder: { id: string; name: string; isPublic: boolean };
+}
+
+/** Portal: pasta pública com os seus documentos. */
+export interface PortalDocumentFolder {
+  id: string;
+  name: string;
+  note: string | null;
+  documents: Document[];
 }
 
 export type PathologyCategory =

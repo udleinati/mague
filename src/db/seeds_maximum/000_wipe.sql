@@ -28,6 +28,8 @@ DELETE FROM audit.api_key_download;
 DELETE FROM finance.settlement;
 DELETE FROM finance.fiscal_year;
 DELETE FROM core.assembly;
+DELETE FROM core.document;
+DELETE FROM core.document_folder;
 DELETE FROM core.inspection;
 DELETE FROM core.inspection_item;
 DELETE FROM finance.receipt;

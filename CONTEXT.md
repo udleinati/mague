@@ -708,16 +708,20 @@ e pelo portal. _Avoid_: viewer, role, perspetiva, contexto.
 [ADR 0006](docs/adr/0006-polymorphic-attachment-table.md). PT: "anexo". _Avoid_: file, upload,
 document (entidade distinta - ver abaixo).
 
-**Document:** Ficheiro institucional do condomínio - ata de assembleia, regulamento interno,
-apólice, contrato, planta. Tem `category` (allow-list
-`minutes/regulation/contract/budget/insurance/plant/other`) e visibilidade controlada via
-`is_public` (ver **Visibility**). Distinto de **Attachment**: Document é autónomo (entidade-mãe
-partilhável) e tem zero-ou-mais Attachments via tabela polimórfica (`entity_type='document'`).
-Schema: `core.document`. PT: "documento". _Avoid_: file, attachment (entidade distinta), upload,
-`doc_type` (o campo é `category`), `visible_to_owners` (o campo é `is_public`).
+**Document folder:** Pasta de documentos do condomínio ("Atas", "Plantas", ...), com `name` único
+por condomínio, `note` e `is_public` (ver **Visibility**). Um só nível, sem subpastas. Nasce privada
+e só se apaga vazia. Schema: `core.document_folder`. PT: "pasta". _Avoid_: category, categoria (as
+categorias fixas deram lugar às pastas), storage, diretório.
 
-**Visibility:** Regra que decide o que o portal vê de um recurso partilhável. Em `core.document` é a
-flag boolean `is_public`:
+**Document:** Ficheiro institucional do condomínio - ata de assembleia, regulamento interno,
+apólice, contrato, planta. Vive numa **Document folder** (`folder_id`) e tem `name`, `document_date`
+(opcional, "Data" na UI) e `note`. O ficheiro é um único Attachment (`entity_type='document'`),
+descarregado pelo id do documento (`/documents/:documentId/file`). Schema: `core.document`. Ver
+[ADR 0045](docs/adr/0045-document-folders.md). PT: "documento". _Avoid_: file, attachment (entidade
+distinta), upload, `title` (o campo é `name`), `description` (o campo é `note`), `category`.
+
+**Visibility:** Regra que decide o que o portal vê de um recurso partilhável. Nos documentos é a
+flag boolean `is_public` da pasta (`core.document_folder`), que vale para todos os seus documentos:
 
 - `is_public=true` → recurso aparece no portal (read-only, em todas as queries de leitura e no serve
   dos seus anexos).

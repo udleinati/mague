@@ -69,7 +69,7 @@ describe("security - condomínio apagado corta portal e admin", () => {
         `${portal}/units/${unit.id}`,
         `${portal}/units/${unit.id}/charges`,
         `${portal}/units/${unit.id}/tickets`,
-        `${portal}/documents`,
+        `${portal}/document-folders`,
       ]
     ) {
       assertEquals(await status(path, occupantHeaders), 403, path);

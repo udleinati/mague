@@ -66,22 +66,27 @@ export interface UploadArgs {
   bytes: Uint8Array;
 }
 
-export async function uploadAttachment(args: UploadArgs): Promise<AttachmentSelect> {
-  if (args.bytes.length === 0) {
+/** Recusa ficheiro vazio, grande demais ou de tipo não permitido (antes de gravar nada). */
+export function assertUploadable(bytes: Uint8Array, mimeType: string): void {
+  if (bytes.length === 0) {
     throw new AppError({
       message: "Ficheiro vazio",
       statusCode: STATUS_CODE.BadRequest,
       code: "EMPTY_FILE",
     });
   }
-  if (args.bytes.length > MAX_FILE_SIZE) {
+  if (bytes.length > MAX_FILE_SIZE) {
     throw new AppError({
       message: `Ficheiro muito grande (max ${MAX_FILE_SIZE / 1024 / 1024} MB)`,
       statusCode: STATUS_CODE.ContentTooLarge,
       code: "FILE_TOO_LARGE",
     });
   }
-  validateAttachmentMime(args.mimeType || "application/octet-stream", args.bytes);
+  validateAttachmentMime(mimeType || "application/octet-stream", bytes);
+}
+
+export async function uploadAttachment(args: UploadArgs): Promise<AttachmentSelect> {
+  assertUploadable(args.bytes, args.mimeType);
 
   await ensureBucket();
   // Decompõe NFD e remove diacríticos ANTES de sanitizar: senão a cedilha

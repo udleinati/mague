@@ -112,6 +112,7 @@ BEGIN
             ('core.billing_reminder', ARRAY['unit_id=core.unit']),
             ('core.budget', ARRAY['parent_budget_id=core.budget']),
             ('core.budget_line', ARRAY['budget_id=core.budget', 'account_id=finance.chart_of_account']),
+            ('core.document', ARRAY['folder_id=core.document_folder']),
             ('core.inspection', ARRAY['inspection_item_id=core.inspection_item',
                 'supplier_id=core.supplier']),
             ('core.insurance_policy', ARRAY['unit_id=core.unit', 'renewed_from_id=core.insurance_policy']),

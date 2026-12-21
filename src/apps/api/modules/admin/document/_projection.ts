@@ -1,38 +1,34 @@
-// Projection partilhada por todos os handlers admin de documentos.
+// Formato das pastas e documentos nas respostas (admin, portal e keys). Sem colunas de autor.
 
-import type { DocumentSelect } from "$api/libs/postgres/schemas/document.ts";
+import type { AttachmentSelect } from "$api/libs/postgres/schemas/attachment.ts";
+import type { DocumentFolderSelect, DocumentSelect } from "$api/libs/postgres/schemas/document.ts";
 
-const DOCUMENT_TOP_LEVEL_COLUMNS = {
-  id: true,
-  condominiumId: true,
-  title: true,
-  description: true,
-  category: true,
-  isPublic: true,
-  publishedAt: true,
-  createdAt: true,
-  updatedAt: true,
-  createdBy: true,
-  updatedBy: true,
-  deletedBy: true,
-} as const;
-
-export const DOCUMENT_PROJECTION = {
-  columns: DOCUMENT_TOP_LEVEL_COLUMNS,
-} as const;
-
-type DocumentRowLike = Partial<DocumentSelect>;
-
-export function formatDocumentForResponse(row: DocumentRowLike) {
+export function formatFolder(row: DocumentFolderSelect, documentCount: number) {
   return {
     id: row.id,
-    condominiumId: row.condominiumId,
-    title: row.title,
-    description: row.description ?? null,
-    category: row.category,
-    isPublic: row.isPublic ?? false,
-    publishedAt: row.publishedAt ?? null,
+    name: row.name,
+    note: row.note ?? null,
+    isPublic: row.isPublic,
+    documentCount,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
 }
+
+/** `file` é o único anexo do documento: dá o nome, o tipo e o tamanho do ficheiro. */
+export function formatDocument(row: DocumentSelect, file: AttachmentSelect | undefined) {
+  return {
+    id: row.id,
+    folderId: row.folderId,
+    name: row.name,
+    date: row.documentDate ?? null,
+    note: row.note ?? null,
+    filename: file?.filename ?? null,
+    mimeType: file?.mimeType ?? null,
+    fileSize: file?.fileSize ?? null,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
+}
+
+export type DocumentResponse = ReturnType<typeof formatDocument>;

@@ -903,18 +903,29 @@ export const assemblyFile: Shape = fileRef;
 
 export const document: Shape = {
   id,
-  title: f("Título.", "Regulamento do condomínio"),
-  description: f("Descrição em texto livre.", null),
-  category: f(
-    "`minutes` (ata), `regulation` (regulamento), `contract` (contrato), `budget` (orçamento), " +
-      "`insurance` (seguro), `plant` (planta) ou `other` (outro).",
-    "regulation",
-  ),
-  isPublic: f("`true` se os condóminos o veem no portal.", true),
-  publishedAt: f("Data do documento.", null),
+  folderId: f("Pasta onde está.", "Fp3kQ9xLmA"),
+  name: f("Nome do documento.", "Ata 29"),
+  date: f("Data do documento, por exemplo da assembleia ou da assinatura.", "2026-07-01"),
+  note: f("Nota em texto livre.", "Assembleia Geral Extraordinária de 24/06/2026"),
+  filename: f("Nome do ficheiro, como foi guardado.", "Ata_29.pdf"),
+  mimeType: f("Tipo do ficheiro.", "application/pdf"),
+  fileSize: f("Tamanho, em bytes.", 412300),
   createdAt,
   updatedAt,
-  attachments: list("Ficheiros do documento. Para ler um, descarrega-o pelo `id`.", fileRef),
+};
+
+export const documentFolder: Shape = {
+  id,
+  name: f("Nome da pasta.", "Atas"),
+  note: f("Nota em texto livre.", null),
+  isPublic: f("`true` se os condóminos veem a pasta e os seus documentos no portal.", true),
+  documentCount: f("Quantos documentos tem.", 29),
+  createdAt,
+  updatedAt,
+  documents: list(
+    "Documentos da pasta, o mais recente primeiro. Para ler um, descarrega-o pelo `id`.",
+    document,
+  ),
 };
 
 export const overdueUnits: Shape = {

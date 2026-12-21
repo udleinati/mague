@@ -1,177 +1,90 @@
-// Unit tests para `_query.ts`. Validam invariantes (multi-tenant + soft-delete)
-// e o gating do scope. O callback Drizzle é invocado com mocks de `d` (colunas)
-// e `ops` (operadores) que registam chamadas - assim assertamos a árvore de
-// filtros aplicada sem depender do Drizzle ou da BD.
+// O nome de um documento enviado e a ordem em que as pastas e os documentos aparecem.
 
 import { assertEquals } from "@std/assert";
 import {
-  buildDocumentDetailWhere,
-  buildDocumentListOrderBy,
-  buildDocumentListWhere,
+  buildFolderWhere,
+  documentNameFromFilename,
+  sortDocuments,
+  sortFolders,
 } from "./_query.ts";
 
-// ── Mocks ────────────────────────────────────────────────────────────────
-
-interface OpNode {
-  kind: "eq" | "isNull" | "and" | "desc";
-  col?: string;
-  val?: unknown;
-  args?: OpNode[];
-}
-
-const mockColumns = {
-  id: "doc.id",
-  condominiumId: "doc.condominiumId",
-  category: "doc.category",
-  isPublic: "doc.isPublic",
-  publishedAt: "doc.publishedAt",
-  createdAt: "doc.createdAt",
-  deletedAt: "doc.deletedAt",
+// Mock de `e`/`ops`: devolve a árvore de filtros, sem Drizzle nem BD.
+type Node = { kind: string; col?: string; val?: unknown; args?: Node[] };
+const cols = { id: "id", condominiumId: "cid", isPublic: "isPublic", deletedAt: "deletedAt" };
+const ops = {
+  eq: (col: string, val: unknown): Node => ({ kind: "eq", col, val }),
+  isNull: (col: string): Node => ({ kind: "isNull", col }),
+  and: (...args: Node[]): Node => ({ kind: "and", args }),
 };
+const filters = (opts: Parameters<typeof buildFolderWhere>[0]) =>
+  (buildFolderWhere(opts)(cols, ops) as Node).args!;
 
-const mockOps = {
-  eq: (col: string, val: unknown): OpNode => ({ kind: "eq", col, val }),
-  isNull: (col: string): OpNode => ({ kind: "isNull", col }),
-  and: (...args: OpNode[]): OpNode => ({ kind: "and", args }),
-  desc: (col: string): OpNode => ({ kind: "desc", col }),
-};
-
-/** Extrai filhos de um nó `and` para asserts simples. */
-function andChildren(node: OpNode): OpNode[] {
-  if (node.kind !== "and" || !node.args) {
-    throw new Error(`Expected and-node, got ${node.kind}`);
-  }
-  return node.args;
-}
-
-/** Verifica se a árvore de filtros contém um eq exato. */
-function hasEq(filters: OpNode[], col: string, val: unknown): boolean {
-  return filters.some((f) => f.kind === "eq" && f.col === col && f.val === val);
-}
-
-function hasIsNull(filters: OpNode[], col: string): boolean {
-  return filters.some((f) => f.kind === "isNull" && f.col === col);
-}
-
-// ── List where ───────────────────────────────────────────────────────────
-
-Deno.test("buildDocumentListWhere - scope=all, sem filtros: só multi-tenant + soft-delete", () => {
-  const where = buildDocumentListWhere({ condominiumId: "co_1", scope: "all" });
-  const filters = andChildren(where(mockColumns, mockOps));
-  assertEquals(filters.length, 2);
-  assertEquals(hasEq(filters, "doc.condominiumId", "co_1"), true);
-  assertEquals(hasIsNull(filters, "doc.deletedAt"), true);
-  // Visibility NÃO é filtrada quando scope=all sem isPublic explícito.
-  assertEquals(filters.some((f) => f.kind === "eq" && f.col === "doc.isPublic"), false);
+Deno.test("pastas no admin: todas as do condomínio, menos as apagadas", () => {
+  assertEquals(filters({ condominiumId: "c1", scope: "all" }), [
+    { kind: "eq", col: "cid", val: "c1" },
+    { kind: "isNull", col: "deletedAt" },
+  ]);
 });
 
-Deno.test("buildDocumentListWhere - scope=public força is_public=true", () => {
-  const where = buildDocumentListWhere({ condominiumId: "co_1", scope: "public" });
-  const filters = andChildren(where(mockColumns, mockOps));
-  assertEquals(filters.length, 3);
-  assertEquals(hasEq(filters, "doc.isPublic", true), true);
+Deno.test("pastas no portal: só as públicas, também ao pedir uma pelo id", () => {
+  // Saber o id de uma pasta privada não chega para a ver nem para descarregar o que lá está.
+  assertEquals(filters({ condominiumId: "c1", scope: "public", folderId: "f1" }), [
+    { kind: "eq", col: "cid", val: "c1" },
+    { kind: "isNull", col: "deletedAt" },
+    { kind: "eq", col: "id", val: "f1" },
+    { kind: "eq", col: "isPublic", val: true },
+  ]);
 });
 
-Deno.test("buildDocumentListWhere - scope=all + isPublic=true respeita filtro admin", () => {
-  const where = buildDocumentListWhere({
-    condominiumId: "co_1",
-    scope: "all",
-    isPublic: true,
-  });
-  const filters = andChildren(where(mockColumns, mockOps));
-  assertEquals(hasEq(filters, "doc.isPublic", true), true);
+Deno.test("nome do documento: tira a extensão e lê `_` como espaço", () => {
+  // Os uploads trocam espaços por `_`; o nome mostrado deve ler-se como o ficheiro original.
+  assertEquals(documentNameFromFilename("Ata_29.pdf"), "Ata 29");
+  assertEquals(documentNameFromFilename("Planta - Piso -1.PDF"), "Planta - Piso -1");
+  assertEquals(
+    documentNameFromFilename("Relatório de Contas 2025.pdf"),
+    "Relatório de Contas 2025",
+  );
+  assertEquals(documentNameFromFilename("ata.v2.pdf"), "ata.v2");
 });
 
-Deno.test("buildDocumentListWhere - scope=all + isPublic=false respeita filtro admin", () => {
-  const where = buildDocumentListWhere({
-    condominiumId: "co_1",
-    scope: "all",
-    isPublic: false,
-  });
-  const filters = andChildren(where(mockColumns, mockOps));
-  assertEquals(hasEq(filters, "doc.isPublic", false), true);
+Deno.test("nome do documento: nunca fica vazio", () => {
+  assertEquals(documentNameFromFilename(".pdf"), "Documento");
+  assertEquals(documentNameFromFilename("___.pdf"), "Documento");
 });
 
-Deno.test("buildDocumentListWhere - scope=public ignora isPublic=false (anti-vazamento)", () => {
-  // Mesmo que o admin filter ?isPublic=false vaze para o portal handler,
-  // scope=public força true e o filtro do caller é silenciosamente ignorado.
-  const where = buildDocumentListWhere({
-    condominiumId: "co_1",
-    scope: "public",
-    isPublic: false,
-  });
-  const filters = andChildren(where(mockColumns, mockOps));
-  // Só existe UM eq sobre is_public e é true.
-  const isPublicFilters = filters.filter((f) => f.kind === "eq" && f.col === "doc.isPublic");
-  assertEquals(isPublicFilters.length, 1);
-  assertEquals(isPublicFilters[0].val, true);
+Deno.test("pastas por ordem alfabética, sem distinguir maiúsculas nem acentos", () => {
+  const names = sortFolders([
+    { name: "Relatórios de Contas e Orçamentos" },
+    { name: "plantas" },
+    { name: "Atas" },
+    { name: "Outros" },
+    { name: "Regulamento" },
+  ]).map((f) => f.name);
+  assertEquals(names, [
+    "Atas",
+    "Outros",
+    "plantas",
+    "Regulamento",
+    "Relatórios de Contas e Orçamentos",
+  ]);
 });
 
-Deno.test("buildDocumentListWhere - category aplica filtro adicional", () => {
-  const where = buildDocumentListWhere({
-    condominiumId: "co_1",
-    scope: "all",
-    category: "minutes",
-  });
-  const filters = andChildren(where(mockColumns, mockOps));
-  assertEquals(hasEq(filters, "doc.category", "minutes"), true);
+Deno.test("documentos: o mais recente primeiro, os sem data no fim por nome", () => {
+  // Numa pasta de atas a 29 vem no topo; as plantas (sem data) ficam no fim, Piso 2 antes de 10.
+  const names = sortDocuments([
+    { name: "Planta Piso 10", date: null },
+    { name: "Ata 28", date: "2026-04-15" },
+    { name: "Planta Piso 2", date: null },
+    { name: "Ata 1", date: "2007-07-31" },
+    { name: "Ata 29", date: "2026-07-01" },
+  ]).map((d) => d.name);
+  assertEquals(names, ["Ata 29", "Ata 28", "Ata 1", "Planta Piso 2", "Planta Piso 10"]);
 });
 
-Deno.test("buildDocumentListWhere - category vazio/null ignorado", () => {
-  const where = buildDocumentListWhere({
-    condominiumId: "co_1",
-    scope: "all",
-    category: null,
-  });
-  const filters = andChildren(where(mockColumns, mockOps));
-  assertEquals(filters.some((f) => f.kind === "eq" && f.col === "doc.category"), false);
-});
-
-Deno.test("buildDocumentListWhere - composição: scope=public + category", () => {
-  const where = buildDocumentListWhere({
-    condominiumId: "co_1",
-    scope: "public",
-    category: "regulation",
-  });
-  const filters = andChildren(where(mockColumns, mockOps));
-  assertEquals(hasEq(filters, "doc.condominiumId", "co_1"), true);
-  assertEquals(hasIsNull(filters, "doc.deletedAt"), true);
-  assertEquals(hasEq(filters, "doc.isPublic", true), true);
-  assertEquals(hasEq(filters, "doc.category", "regulation"), true);
-});
-
-// ── Detail where ─────────────────────────────────────────────────────────
-
-Deno.test("buildDocumentDetailWhere - scope=all: id + cid + soft-delete", () => {
-  const where = buildDocumentDetailWhere({
-    documentId: "doc_1",
-    condominiumId: "co_1",
-    scope: "all",
-  });
-  const filters = andChildren(where(mockColumns, mockOps));
-  assertEquals(filters.length, 3);
-  assertEquals(hasEq(filters, "doc.id", "doc_1"), true);
-  assertEquals(hasEq(filters, "doc.condominiumId", "co_1"), true);
-  assertEquals(hasIsNull(filters, "doc.deletedAt"), true);
-});
-
-Deno.test("buildDocumentDetailWhere - scope=public adiciona is_public=true", () => {
-  const where = buildDocumentDetailWhere({
-    documentId: "doc_1",
-    condominiumId: "co_1",
-    scope: "public",
-  });
-  const filters = andChildren(where(mockColumns, mockOps));
-  assertEquals(filters.length, 4);
-  assertEquals(hasEq(filters, "doc.isPublic", true), true);
-});
-
-// ── Order by ─────────────────────────────────────────────────────────────
-
-Deno.test("buildDocumentListOrderBy - desc publishedAt + createdAt", () => {
-  const orderBy = buildDocumentListOrderBy();
-  const result = orderBy(mockColumns, mockOps);
-  assertEquals(result.length, 2);
-  assertEquals(result[0], { kind: "desc", col: "doc.publishedAt" });
-  assertEquals(result[1], { kind: "desc", col: "doc.createdAt" });
+Deno.test("documentos com a mesma data ficam por nome", () => {
+  const names = sortDocuments([
+    { name: "Ata 5 - anexo", date: "2009-02-26" },
+    { name: "Ata 5", date: "2009-02-26" },
+  ]).map((d) => d.name);
+  assertEquals(names, ["Ata 5", "Ata 5 - anexo"]);
 });

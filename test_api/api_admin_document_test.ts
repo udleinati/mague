@@ -1,147 +1,198 @@
-// E2E: documentos do condomínio.
+// E2E: pastas de documentos e os documentos (um ficheiro cada).
 //
 // Cobre:
-//   1. Admin CRUD (list/retrieve/create/update/delete).
-//   2. Multi-tenant: documents de condo A não aparecem na lista de condo B.
-//   3. Filtro is_public + categoria.
-//   4. Soft-delete (delete não retorna o doc, lista não devolve).
-//   5. Portal vê só is_public=true.
-//   6. Categoria fora do allow-list devolve 400.
+//   1. Pasta nasce privada; nome único por condomínio; só se apaga vazia.
+//   2. Enviar um ficheiro cria o documento, com o nome do ficheiro; tipo não permitido não cria nada.
+//   3. Ordem: o mais recente primeiro, os sem data no fim.
+//   4. Mover de pasta, mudar nome/data/nota.
+//   5. Descarregar o ficheiro pelo id do documento; outro condomínio 404.
+//   6. Apagar o documento tira o ficheiro.
 
-import { assertEquals } from "@std/assert";
+import { assert, assertEquals, assertRejects } from "@std/assert";
 import { describe, it } from "@std/testing/bdd";
 import { ApiError, Client } from "$shared/client/mod.ts";
-import { assertRejects } from "@std/assert";
 import { loginAsSuper } from "./_helpers/auth.ts";
 
 const BASE_URL = "http://localhost:3000";
 const SUPER = await loginAsSuper();
+const pdf = (text: string) => new TextEncoder().encode(`%PDF-1.4\n${text}\n%%EOF\n`);
 
-describe("admin documents - CRUD + visibility", () => {
+describe("admin documents - pastas e documentos", () => {
   const client = new Client({ baseUrl: BASE_URL });
   let condoAId = "";
   let condoBId = "";
-  let publicDocId = "";
-  let privateDocId = "";
+  let atasId = "";
+  let plantasId = "";
+  const ids: Record<string, string> = {};
+
+  const hdr = (cid: string) => ({ headers: { ...SUPER, "x-condominium-id": cid } });
+  const A = () => hdr(condoAId);
+  const upload = (folderId: string, name: string, bytes = pdf(name), type = "application/pdf") =>
+    client.admin.uploadDocument(folderId, bytes, name, type, A());
 
   it("setup - 2 condos", async () => {
-    const { data: cA } = await client.super.createCondominium(
-      { name: "Doc Test A", fiscalNumber: "501600100" },
+    condoAId = (await client.super.createCondominium(
+      { name: "Docs A", fiscalNumber: "501600100" },
       { headers: SUPER },
-    );
-    condoAId = cA.id;
-    const { data: cB } = await client.super.createCondominium(
-      { name: "Doc Test B", fiscalNumber: "501600200" },
+    )).data.id;
+    condoBId = (await client.super.createCondominium(
+      { name: "Docs B", fiscalNumber: "501600200" },
       { headers: SUPER },
-    );
-    condoBId = cB.id;
+    )).data.id;
   });
 
-  function hdr(cid: string) {
-    return { ...SUPER, "x-condominium-id": cid };
-  }
-
-  it("createDocument - public minutes", async () => {
-    const { data, status } = await client.admin.createDocument(
-      {
-        title: "Acta Assembleia 2026",
-        description: "Reunião ordinária anual",
-        category: "minutes",
-        isPublic: true,
-        publishedAt: "2026-03-15",
-      },
-      { headers: hdr(condoAId) },
+  it("pasta nova nasce privada, com nota", async () => {
+    const { data, status } = await client.admin.createDocumentFolder(
+      { name: "Atas", note: "Assembleias gerais" },
+      A(),
     );
     assertEquals(status, 201);
-    assertEquals(data.title, "Acta Assembleia 2026");
-    assertEquals(data.category, "minutes");
-    assertEquals(data.isPublic, true);
-    publicDocId = data.id;
-  });
-
-  it("createDocument - private contract", async () => {
-    const { data } = await client.admin.createDocument(
-      { title: "Contrato Limpeza Confidencial", category: "contract", isPublic: false },
-      { headers: hdr(condoAId) },
-    );
     assertEquals(data.isPublic, false);
-    privateDocId = data.id;
+    assertEquals(data.note, "Assembleias gerais");
+    assertEquals(data.documentCount, 0);
+    atasId = data.id;
+    plantasId = (await client.admin.createDocumentFolder({ name: "Plantas", isPublic: true }, A()))
+      .data.id;
   });
 
-  it("createDocument - categoria inválida → 400", async () => {
+  it("nome de pasta repetido no mesmo condomínio → 409; noutro condomínio pode", async () => {
     const e = await assertRejects(
-      () =>
-        client.admin.createDocument(
-          { title: "X", category: "invalid_cat" as unknown as "other" },
-          { headers: hdr(condoAId) },
-        ),
+      () => client.admin.createDocumentFolder({ name: "atas" }, A()),
       ApiError,
     );
-    assertEquals(e.statusCode, 400);
+    assertEquals(e.statusCode, 409);
+    assertEquals(e.message, "Já existe uma pasta com esse nome.");
+    const { status } = await client.admin.createDocumentFolder({ name: "Atas" }, hdr(condoBId));
+    assertEquals(status, 201);
   });
 
-  it("listDocuments - devolve os 2 do condo A", async () => {
-    const { data } = await client.admin.listDocuments(undefined, { headers: hdr(condoAId) });
-    assertEquals(data.length, 2);
+  it("enviar um ficheiro cria o documento, com o nome do ficheiro", async () => {
+    const { data, status } = await upload(atasId, "Ata_1.pdf");
+    assertEquals(status, 201);
+    assertEquals(data.name, "Ata 1");
+    assertEquals(data.folderId, atasId);
+    assertEquals(data.date, null);
+    assertEquals(data.filename, "Ata_1.pdf");
+    assertEquals(data.mimeType, "application/pdf");
+    assertEquals(data.fileSize, pdf("Ata_1.pdf").byteLength);
+    assertEquals(data.folder, { id: atasId, name: "Atas", isPublic: false });
+    assert(!("createdBy" in data), "a resposta não expõe o autor");
+    ids.ata1 = data.id;
+    ids.ata2 = (await upload(atasId, "Ata 2.pdf")).data.id;
+    ids.planta = (await upload(atasId, "Planta piso 0.pdf")).data.id;
   });
 
-  it("listDocuments - filtro isPublic=true devolve só o público", async () => {
-    const { data } = await client.admin.listDocuments(
-      { isPublic: true },
-      { headers: hdr(condoAId) },
-    );
-    assertEquals(data.length, 1);
-    assertEquals(data[0].id, publicDocId);
-  });
-
-  it("listDocuments - filtro category=contract devolve só o contrato", async () => {
-    const { data } = await client.admin.listDocuments(
-      { category: "contract" },
-      { headers: hdr(condoAId) },
-    );
-    assertEquals(data.length, 1);
-    assertEquals(data[0].id, privateDocId);
-  });
-
-  it("multi-tenant - admin do condo B não vê documents do condo A", async () => {
-    const { data } = await client.admin.listDocuments(undefined, { headers: hdr(condoBId) });
-    assertEquals(data.length, 0);
-  });
-
-  it("getDocument - cross-tenant → 404", async () => {
+  it("ficheiro de tipo não permitido é recusado e não cria documento", async () => {
     const e = await assertRejects(
-      () => client.admin.getDocument(publicDocId, { headers: hdr(condoBId) }),
+      () => upload(atasId, "virus.exe", new TextEncoder().encode("MZ"), "application/x-msdownload"),
+      ApiError,
+    );
+    assertEquals(e.statusCode, 415);
+    const { data } = await client.admin.getDocumentFolder(atasId, A());
+    assertEquals(data.documents.length, 3);
+  });
+
+  it("data, nota e nome mudam; a pasta ordena o mais recente primeiro e os sem data no fim", async () => {
+    await client.admin.updateDocument(ids.ata1, { date: "2007-07-31", note: "AG Ordinária" }, A());
+    await client.admin.updateDocument(ids.ata2, { date: "2007-10-18", name: "Ata 2 (AGE)" }, A());
+    const { data } = await client.admin.getDocumentFolder(atasId, A());
+    assertEquals(data.documents.map((d) => d.name), ["Ata 2 (AGE)", "Ata 1", "Planta piso 0"]);
+    assertEquals(data.documents[1].note, "AG Ordinária");
+    assertEquals(data.documentCount, 3);
+
+    // null limpa a data.
+    const { data: cleared } = await client.admin.updateDocument(ids.ata2, { date: null }, A());
+    assertEquals(cleared.date, null);
+  });
+
+  it("mover para outra pasta", async () => {
+    const { data } = await client.admin.updateDocument(ids.planta, { folderId: plantasId }, A());
+    assertEquals(data.folder.name, "Plantas");
+    const { data: folders } = await client.admin.listDocumentFolders(A());
+    assertEquals(
+      folders.map((f) => [f.name, f.documentCount]),
+      [["Atas", 2], ["Plantas", 1]],
+    );
+  });
+
+  it("mover para uma pasta de outro condomínio → 404, e o documento fica onde estava", async () => {
+    const { data: foldersB } = await client.admin.listDocumentFolders(hdr(condoBId));
+    const e = await assertRejects(
+      () => client.admin.updateDocument(ids.ata1, { folderId: foldersB[0].id }, A()),
       ApiError,
     );
     assertEquals(e.statusCode, 404);
+    assertEquals((await client.admin.getDocument(ids.ata1, A())).data.folderId, atasId);
   });
 
-  it("updateDocument - alterar visibilidade", async () => {
-    const { data } = await client.admin.updateDocument(
-      privateDocId,
-      { isPublic: true, title: "Contrato Limpeza" },
-      { headers: hdr(condoAId) },
+  it("descarregar pelo id do documento devolve o ficheiro inteiro", async () => {
+    const res = await fetch(
+      `${BASE_URL}/v1/admin/condominiums/${condoAId}/documents/${ids.ata1}/file`,
+      { headers: SUPER, redirect: "manual" },
     );
-    assertEquals(data.isPublic, true);
-    assertEquals(data.title, "Contrato Limpeza");
+    assertEquals(res.status, 200);
+    assertEquals(res.headers.get("content-type"), "application/pdf");
+    assertEquals(res.headers.get("content-disposition"), 'inline; filename="Ata_1.pdf"');
+    assertEquals(new Uint8Array(await res.arrayBuffer()), pdf("Ata_1.pdf"));
   });
 
-  it("deleteDocument - soft-delete + lista não devolve", async () => {
-    await client.admin.deleteDocument(privateDocId, { headers: hdr(condoAId) });
-    const { data } = await client.admin.listDocuments(undefined, { headers: hdr(condoAId) });
-    assertEquals(data.length, 1);
-    assertEquals(data[0].id, publicDocId);
-  });
-
-  it("getDocument - após delete devolve 404", async () => {
+  it("outro condomínio não vê nem descarrega", async () => {
     const e = await assertRejects(
-      () => client.admin.getDocument(privateDocId, { headers: hdr(condoAId) }),
+      () => client.admin.getDocument(ids.ata1, hdr(condoBId)),
       ApiError,
     );
     assertEquals(e.statusCode, 404);
+    const e2 = await assertRejects(
+      () => client.admin.getDocumentFolder(atasId, hdr(condoBId)),
+      ApiError,
+    );
+    assertEquals(e2.statusCode, 404);
+    const res = await fetch(
+      `${BASE_URL}/v1/admin/condominiums/${condoBId}/documents/${ids.ata1}/file`,
+      { headers: SUPER },
+    );
+    await res.body?.cancel();
+    assertEquals(res.status, 404);
+  });
+
+  it("pasta com documentos não se apaga", async () => {
+    const e = await assertRejects(() => client.admin.deleteDocumentFolder(atasId, A()), ApiError);
+    assertEquals(e.statusCode, 409);
+    assertEquals(e.message, "A pasta tem 2 documentos. Move-os ou apaga-os primeiro.");
+  });
+
+  it("apagar o documento tira-o da pasta e o ficheiro deixa de se descarregar", async () => {
+    await client.admin.deleteDocument(ids.planta, A());
+    const e = await assertRejects(() => client.admin.getDocument(ids.planta, A()), ApiError);
+    assertEquals(e.statusCode, 404);
+    const res = await fetch(
+      `${BASE_URL}/v1/admin/condominiums/${condoAId}/documents/${ids.planta}/file`,
+      { headers: SUPER },
+    );
+    await res.body?.cancel();
+    assertEquals(res.status, 404);
+  });
+
+  it("pasta vazia apaga-se, e o nome fica livre", async () => {
+    await client.admin.deleteDocumentFolder(plantasId, A());
+    const { data } = await client.admin.listDocumentFolders(A());
+    assertEquals(data.map((f) => f.name), ["Atas"]);
+    const { status } = await client.admin.createDocumentFolder({ name: "Plantas" }, A());
+    assertEquals(status, 201);
+  });
+
+  it("renomear para um nome que já existe → 409", async () => {
+    const { data } = await client.admin.listDocumentFolders(A());
+    const plantas = data.find((f) => f.name === "Plantas")!;
+    const e = await assertRejects(
+      () => client.admin.updateDocumentFolder(plantas.id, { name: "ATAS" }, A()),
+      ApiError,
+    );
+    assertEquals(e.statusCode, 409);
   });
 
   it("teardown", async () => {
+    for (const id of [ids.ata1, ids.ata2]) await client.admin.deleteDocument(id, A());
     await client.super.deleteCondominium(condoAId, { headers: SUPER });
     await client.super.deleteCondominium(condoBId, { headers: SUPER });
   });

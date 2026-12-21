@@ -1,96 +1,109 @@
-// Routes /admin/c/:cid/documents/*
+// Routes /admin/c/:cid/documents/* - pastas e os seus documentos.
 import type { Hono } from "hono";
 import { runFormAction } from "../_form_action.ts";
+import { condoUrl } from "../../urls.ts";
+
+const controller = () => import("../../controllers/documents.ts");
+const folderPath = (id: string) => `documents/folders/${id}`;
 
 export function registerDocumentsRoutes(panelRouter: Hono): void {
   panelRouter.get("/admin/c/:cid/documents", async (c) => {
-    const { listDocuments } = await import("../../controllers/documents.ts");
-    const url = new URL(c.req.url);
-    const filter = {
-      category: url.searchParams.get("category") || undefined,
-      visibility: url.searchParams.get("visibility") || undefined,
-    };
-    return c.html(await listDocuments(filter));
+    const { listPage } = await controller();
+    return c.html(await listPage());
   });
 
-  panelRouter.post("/admin/c/:cid/documents", (c) =>
+  panelRouter.post("/admin/c/:cid/documents/folders", (c) =>
     runFormAction(c, async (form) => {
-      const { createDocument } = await import("../../controllers/documents.ts");
-      const created = await createDocument(form);
-      return created;
+      const { createFolder } = await controller();
+      return await createFolder(form);
     }, {
-      successPath: (created) => `documents/${(created as { id: string }).id}`,
+      successPath: (created) => folderPath(created.id),
       errorPath: "documents",
-      successMsg: "Documento criado.",
-      errorPrefix: "Erro ao criar documento",
+      successMsg: "Pasta criada.",
+      errorPrefix: "Erro a criar a pasta",
+      preserveQuery: false,
     }));
 
-  panelRouter.get("/admin/c/:cid/documents/:id", async (c) => {
-    const { showDocument } = await import("../../controllers/documents.ts");
-    return c.html(await showDocument(c.req.param("id")));
+  panelRouter.get("/admin/c/:cid/documents/folders/:folderId", async (c) => {
+    const { folderPage } = await controller();
+    return c.html(await folderPage(c.req.param("folderId")));
   });
 
-  panelRouter.post("/admin/c/:cid/documents/:id/update", (c) => {
-    const id = c.req.param("id");
+  panelRouter.post("/admin/c/:cid/documents/folders/:folderId/update", (c) => {
+    const id = c.req.param("folderId");
     return runFormAction(c, async (form) => {
-      const { updateDocument } = await import("../../controllers/documents.ts");
-      await updateDocument(id, form);
+      const { updateFolder } = await controller();
+      await updateFolder(id, form);
     }, {
-      successPath: `documents/${id}`,
-      successMsg: "Documento atualizado.",
-      errorPrefix: "Erro ao atualizar documento",
+      successPath: folderPath(id),
+      successMsg: "Pasta guardada.",
+      errorPrefix: "Erro a guardar a pasta",
     });
   });
 
-  panelRouter.post("/admin/c/:cid/documents/:id/delete", (c) => {
-    const id = c.req.param("id");
+  panelRouter.post("/admin/c/:cid/documents/folders/:folderId/delete", (c) => {
+    const id = c.req.param("folderId");
     return runFormAction(c, async () => {
-      const { deleteDocument } = await import("../../controllers/documents.ts");
-      await deleteDocument(id);
+      const { deleteFolder } = await controller();
+      await deleteFolder(id);
     }, {
       successPath: "documents",
-      errorPath: `documents/${id}`,
-      successMsg: "Documento removido.",
-      errorPrefix: "Erro ao remover documento",
+      errorPath: folderPath(id),
+      successMsg: "Pasta apagada.",
+      errorPrefix: "Erro a apagar a pasta",
     });
   });
 
-  // ── Anexos do documento ─────────────────────────────────────────────────
-  panelRouter.get(
-    "/admin/c/:cid/documents/:id/attachments/:attachmentId",
-    async (c) => {
-      const { downloadDocumentAttachment } = await import("../../controllers/documents.ts");
-      return await downloadDocumentAttachment(c.req.param("id"), c.req.param("attachmentId"));
-    },
-  );
+  // Vários ficheiros de uma vez: `getAll` (o parseBody de runFormAction guarda só o último).
+  panelRouter.post("/admin/c/:cid/documents/folders/:folderId/upload", async (c) => {
+    const id = c.req.param("folderId");
+    const files = (await c.req.formData()).getAll("files")
+      .filter((v): v is File => v instanceof File && v.size > 0);
+    let result: { message: string; flashType: string };
+    if (files.length === 0) {
+      result = { message: "Escolhe pelo menos um ficheiro.", flashType: "danger" };
+    } else {
+      const { uploadDocuments } = await controller();
+      result = await uploadDocuments(id, files);
+    }
+    return c.redirect(condoUrl(
+      `${folderPath(id)}?flash=${encodeURIComponent(result.message)}&flashType=${result.flashType}`,
+    ));
+  });
 
-  panelRouter.post("/admin/c/:cid/documents/:id/attachments", (c) => {
-    const id = c.req.param("id");
+  panelRouter.post("/admin/c/:cid/documents/:documentId/update", (c) => {
+    const id = c.req.param("documentId");
     return runFormAction(c, async (form) => {
-      const file = form.file;
-      if (!(file instanceof File)) throw new Error("Ficheiro em falta.");
-      const { uploadDocumentAttachment } = await import("../../controllers/documents.ts");
-      await uploadDocumentAttachment(id, file);
+      const { updateDocument } = await controller();
+      return await updateDocument(id, form);
     }, {
-      successPath: `documents/${id}`,
-      successMsg: "Anexo carregado.",
-      errorPrefix: "Erro ao carregar anexo",
+      successPath: (r) => folderPath(r.fromFolderId),
+      errorPath: (form) => folderPath(String(form.fromFolderId ?? "")),
+      successMsg: (r) =>
+        r.movedTo ? `Documento movido para «${r.movedTo}».` : "Documento guardado.",
+      errorPrefix: "Erro a guardar o documento",
+      preserveQuery: false,
     });
   });
 
   panelRouter.post(
-    "/admin/c/:cid/documents/:id/attachments/:attachmentId/delete",
-    (c) => {
-      const id = c.req.param("id");
-      const attachmentId = c.req.param("attachmentId");
-      return runFormAction(c, async () => {
-        const { deleteDocumentAttachment } = await import("../../controllers/documents.ts");
-        await deleteDocumentAttachment(id, attachmentId);
+    "/admin/c/:cid/documents/:documentId/delete",
+    (c) =>
+      runFormAction(c, async (form) => {
+        const { deleteDocument } = await controller();
+        await deleteDocument(c.req.param("documentId"));
+        return String(form.fromFolderId ?? "");
       }, {
-        successPath: `documents/${id}`,
-        successMsg: "Anexo removido.",
-        errorPrefix: "Erro ao remover anexo",
-      });
-    },
+        successPath: (fromFolderId) => folderPath(fromFolderId),
+        errorPath: (form) => folderPath(String(form.fromFolderId ?? "")),
+        successMsg: "Documento apagado.",
+        errorPrefix: "Erro a apagar o documento",
+        preserveQuery: false,
+      }),
   );
+
+  panelRouter.get("/admin/c/:cid/documents/:documentId/file", async (c) => {
+    const { downloadDocument } = await controller();
+    return await downloadDocument(c.req.param("documentId"));
+  });
 }

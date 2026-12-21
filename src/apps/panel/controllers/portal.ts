@@ -773,101 +773,56 @@ export async function toggleReceiveReceipts(
   return enabled;
 }
 
-const DOCUMENT_CATEGORY_LABELS: Record<string, string> = {
-  minutes: "Ata",
-  regulation: "Regulamento",
-  contract: "Contrato",
-  budget: "Orçamento",
-  insurance: "Seguro",
-  plant: "Planta",
-  other: "Outro",
-};
-
-/** Lista documentos públicos do condomínio (read-only). */
-export async function portalDocuments(params: { category?: string } = {}) {
+/** Documentos das pastas públicas do condomínio (read-only). Abas = pastas. */
+export async function portalDocuments(params: { folder?: string } = {}) {
   requireUnitId();
-  const [docsRes, ctx] = await Promise.all([
-    client.portal.listDocuments(),
+  const [foldersRes, ctx] = await Promise.all([
+    client.portal.listDocumentFolders(),
     loadPortalUnitContext(),
   ]);
-  type DocRec = Rec & {
-    id: string;
-    title: string;
-    category: string;
-    publishedAt: string | null;
-    description: string | null;
-    attachments: Array<Rec & { id: string; filename: string; mimeType: string; fileSize: number }>;
-  };
-  const allDocs = docsRes.data as unknown as DocRec[];
-  const VALID_CATEGORIES = new Set([
-    "minutes",
-    "regulation",
-    "contract",
-    "budget",
-    "insurance",
-    "plant",
-    "other",
-  ]);
-  const filterCategory = params.category && VALID_CATEGORIES.has(params.category)
-    ? params.category
-    : null;
-  const visible = filterCategory ? allDocs.filter((d) => d.category === filterCategory) : allDocs;
+  // Pasta pública vazia não aparece como aba.
+  const folders = foldersRes.data.filter((f) => f.documents.length > 0);
+  const folderName = new Map(folders.map((f) => [f.id, f.name]));
+  const filterFolder = params.folder && folderName.has(params.folder) ? params.folder : null;
+  const all = folders.flatMap((f) => f.documents);
+  const visible = filterFolder ? all.filter((d) => d.folderId === filterFolder) : all;
 
-  // Contadores por categoria para os tabs (inclui "all" = total antes do filtro).
-  const categoryCounts: Record<string, number> = {
-    all: allDocs.length,
-    minutes: 0,
-    regulation: 0,
-    contract: 0,
-    budget: 0,
-    insurance: 0,
-    plant: 0,
-    other: 0,
-  };
-  for (const d of allDocs) {
-    if (categoryCounts[d.category] !== undefined) categoryCounts[d.category]++;
-  }
-
-  // Agrupa por ano (de publishedAt); docs sem data caem no grupo `null`.
-  const byYear = new Map<string | null, DocRec[]>();
+  // Agrupa por ano (da data); sem data num grupo `null`, primeiro: regulamento e plantas
+  // são os mais consultados, não os mais recentes.
+  const byYear = new Map<string | null, typeof visible>();
   for (const d of visible) {
-    const year = d.publishedAt ? d.publishedAt.slice(0, 4) : null;
-    const list = byYear.get(year) ?? [];
-    list.push(d);
-    byYear.set(year, list);
+    const year = d.date ? d.date.slice(0, 4) : null;
+    byYear.set(year, [...(byYear.get(year) ?? []), d]);
   }
-  const yearGroups: Array<{ year: string | null; docs: DocRec[] }> = [];
-  // "Sem data" vai PRIMEIRO: regulamento/plantas são os mais consultados,
-  // não os mais recentes - melhora descoberta (pedido do user).
+  const yearGroups: Array<{ year: string | null; docs: typeof visible }> = [];
   if (byYear.has(null)) yearGroups.push({ year: null, docs: byYear.get(null) ?? [] });
   const years = Array.from(byYear.keys()).filter((y): y is string => y !== null)
-    .sort((a, b) => b.localeCompare(a)); // DESC: 2026 antes de 2025
-  for (const y of years) yearGroups.push({ year: y, docs: byYear.get(y) ?? [] });
+    .sort((a, b) => b.localeCompare(a));
+  for (const y of years) {
+    const docs = (byYear.get(y) ?? []).sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""));
+    yearGroups.push({ year: y, docs });
+  }
 
   return await render("pages/portal/documents.vto", {
     title: "Documentos",
     section: "documents",
     condominium: ctx.condominium,
     unit: ctx.unit,
+    folders,
+    folderName: Object.fromEntries(folderName),
+    totalCount: all.length,
     documents: visible,
     yearGroups,
-    categoryCounts,
-    filterCategory,
-    categoryLabels: DOCUMENT_CATEGORY_LABELS,
+    filterFolder,
   });
 }
 
-/** Proxy do anexo de documento público (filtro is_public no API). */
-export async function portalDocumentAttachment(
-  documentId: string,
-  attachmentId: string,
-): Promise<Response> {
-  const upstream = await client.portal.downloadStream(
-    `/documents/${documentId}/attachments/${attachmentId}`,
-  );
+/** Proxy do ficheiro de um documento de pasta pública (o filtro é da API). */
+export async function portalDocumentFile(documentId: string): Promise<Response> {
+  const upstream = await client.portal.downloadStream(`/documents/${documentId}/file`);
   return proxyDownload(upstream, {
-    errorPrefix: "Erro a obter anexo",
-    fallbackDisposition: `inline; filename="anexo-${attachmentId}"`,
+    errorPrefix: "Erro a obter o documento",
+    fallbackDisposition: `inline; filename="documento-${documentId}"`,
   });
 }
 
